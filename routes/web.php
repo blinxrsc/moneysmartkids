@@ -1,6 +1,13 @@
 <?php
 
+use App\Http\Controllers\AccountController;
 use App\Http\Controllers\Admin\AdminController;
+use App\Http\Controllers\Admin\CentreController;
+use App\Http\Controllers\Admin\LicencePackageController;
+use App\Http\Controllers\Centre\DashboardController as CentreDashboardController;
+use App\Http\Controllers\Manage\CohortController;
+use App\Http\Controllers\Manage\TeacherController;
+use App\Http\Controllers\Teacher\DashboardController as TeacherDashboardController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\Kid\LearnController;
 use App\Http\Controllers\Kid\WalletController;
@@ -47,8 +54,8 @@ Route::middleware(['auth', 'role:parent'])->prefix('parent')->name('parent.')->g
 });
 
 Route::middleware('auth')->group(function () {
-    Route::get('/payments/simulated/{payment}/{plan}', [PaymentController::class, 'simulated'])->middleware('signed')->name('payments.simulated');
-    Route::post('/payments/simulated/{payment}/{plan}', [PaymentController::class, 'simulatedConfirm'])->name('payments.simulated.confirm');
+    Route::get('/payments/simulated/{payment}', [PaymentController::class, 'simulated'])->middleware('signed')->name('payments.simulated');
+    Route::post('/payments/simulated/{payment}', [PaymentController::class, 'simulatedConfirm'])->name('payments.simulated.confirm');
 });
 
 // ---- Kids (access-code session) -----------------------------------------
@@ -88,4 +95,55 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
     Route::put('/plans/{plan}', [AdminController::class, 'updatePlan'])->name('plans.update');
     Route::post('/gold-price', [AdminController::class, 'goldPrice'])->name('gold');
     Route::get('/parents', [AdminController::class, 'parents'])->name('parents');
+});
+
+// ---- Any signed-in user: change password (forced after a temporary password) ----
+Route::middleware('auth')->group(function () {
+    Route::get('/account/password', [AccountController::class, 'password'])->name('account.password');
+    Route::put('/account/password', [AccountController::class, 'updatePassword'])->name('account.password.update');
+});
+
+// ---- URS Module 1: Centre & Cohort Management ------------------------------
+// FR-001 (HQ): centres, licence period, status, owner, package, royalty split
+Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->group(function () {
+    Route::get('/centres', [CentreController::class, 'index'])->name('centres.index');
+    Route::get('/centres/create', [CentreController::class, 'create'])->name('centres.create');
+    Route::post('/centres', [CentreController::class, 'store'])->name('centres.store');
+    Route::get('/centres/{centre}', [CentreController::class, 'show'])->name('centres.show');
+    Route::get('/centres/{centre}/edit', [CentreController::class, 'edit'])->name('centres.edit');
+    Route::put('/centres/{centre}', [CentreController::class, 'update'])->name('centres.update');
+    Route::post('/centres/{centre}/status', [CentreController::class, 'updateStatus'])->name('centres.status');
+    Route::post('/centres/{centre}/renew', [CentreController::class, 'renew'])->name('centres.renew');
+    Route::post('/centres/{centre}/fees', [CentreController::class, 'issueFee'])->name('centres.fees.store');
+    Route::post('/centres/{centre}/owner-password', [CentreController::class, 'resetOwnerPassword'])->name('centres.owner.password');
+    Route::post('/licence-fees/{fee}/paid', [CentreController::class, 'markFeePaid'])->name('fees.paid');
+    Route::post('/licence-fees/{fee}/cancel', [CentreController::class, 'cancelFee'])->name('fees.cancel');
+    Route::get('/licence-packages', [LicencePackageController::class, 'index'])->name('packages.index');
+    Route::post('/licence-packages', [LicencePackageController::class, 'store'])->name('packages.store');
+    Route::put('/licence-packages/{package}', [LicencePackageController::class, 'update'])->name('packages.update');
+});
+
+// FR-001 (licensee): view own centre, licence, royalty; pay licence fees
+Route::middleware(['auth', 'role:licensee'])->prefix('centre')->name('centre.')->group(function () {
+    Route::get('/', [CentreDashboardController::class, 'index'])->name('dashboard');
+    Route::post('/licence-fees/{fee}/pay', [CentreDashboardController::class, 'pay'])->name('fees.pay');
+});
+
+// FR-002 + cohorts: HQ sees all centres, licensees only their own
+Route::middleware(['auth', 'role:admin,licensee'])->prefix('manage')->name('manage.')->group(function () {
+    Route::get('/teachers', [TeacherController::class, 'index'])->name('teachers.index');
+    Route::post('/teachers', [TeacherController::class, 'store'])->name('teachers.store');
+    Route::put('/teachers/{teacher}', [TeacherController::class, 'update'])->name('teachers.update');
+    Route::post('/teachers/{teacher}/toggle', [TeacherController::class, 'toggle'])->name('teachers.toggle');
+    Route::post('/teachers/{teacher}/password', [TeacherController::class, 'resetPassword'])->name('teachers.password');
+    Route::put('/teachers/{teacher}/assignments', [TeacherController::class, 'assign'])->name('teachers.assign');
+    Route::get('/cohorts', [CohortController::class, 'index'])->name('cohorts.index');
+    Route::post('/cohorts', [CohortController::class, 'store'])->name('cohorts.store');
+    Route::put('/cohorts/{cohort}', [CohortController::class, 'update'])->name('cohorts.update');
+    Route::delete('/cohorts/{cohort}', [CohortController::class, 'destroy'])->name('cohorts.destroy');
+});
+
+// Teachers (and later trainers)
+Route::middleware(['auth', 'role:teacher,trainer'])->prefix('teacher')->name('teacher.')->group(function () {
+    Route::get('/', [TeacherDashboardController::class, 'index'])->name('dashboard');
 });

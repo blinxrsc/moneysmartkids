@@ -38,12 +38,13 @@ class SubscriptionService
         $payment = Payment::create([
             'user_id' => $user->id,
             'plan_id' => $plan->id,
+            'description' => "{$plan->name} plan",
             'amount_cents' => $plan->price_cents,
             'gateway' => $this->gateway->name(),
             'status' => 'pending',
         ]);
 
-        return $this->gateway->startPayment($payment, $plan, $user);
+        return $this->gateway->startPayment($payment, $user);
     }
 
     /** Called by the gateway callback once the money has arrived. */

@@ -5,12 +5,14 @@ namespace App\Http\Middleware;
 use Closure;
 use Illuminate\Http\Request;
 
+/** Usage: ->middleware('role:admin') or 'role:admin,licensee'. */
 class EnsureRole
 {
-    public function handle(Request $request, Closure $next, string $role)
+    public function handle(Request $request, Closure $next, string ...$roles)
     {
-        if (! $request->user() || $request->user()->role !== $role) {
-            return $request->user()?->isAdmin() ? redirect()->route('admin.dashboard') : redirect()->route('parent.dashboard');
+        $user = $request->user();
+        if (! $user || ! in_array($user->role, $roles, true)) {
+            return $user ? redirect()->route($user->homeRoute()) : redirect()->route('login');
         }
 
         return $next($request);

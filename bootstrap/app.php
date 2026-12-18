@@ -13,6 +13,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware) {
         $middleware->web(append: [
             \App\Http\Middleware\HandleInertiaRequests::class,
+            \App\Http\Middleware\EnsureAccountReady::class,
         ]);
         $middleware->validateCsrfTokens(except: ['payments/billplz/callback']);
         $middleware->alias([
@@ -20,7 +21,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'kid' => \App\Http\Middleware\EnsureKid::class,
         ]);
         $middleware->redirectGuestsTo(fn () => route('login'));
-        $middleware->redirectUsersTo(fn ($request) => $request->user()?->isAdmin() ? route('admin.dashboard') : route('parent.dashboard'));
+        $middleware->redirectUsersTo(fn ($request) => route($request->user()?->homeRoute() ?? 'parent.dashboard'));
     })
     ->withExceptions(function (Exceptions $exceptions) {
         //

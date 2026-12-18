@@ -34,6 +34,8 @@ class DatabaseSeeder extends Seeder
         // Sample gold price — the admin updates it from Admin → Gold price.
         GoldPrice::updateOrCreate(['price_date' => today()], ['rm_per_gram' => 500.00]);
 
+        $this->call(CentreSeeder::class);
+
         User::updateOrCreate(['email' => 'admin@moneysmartkids.test'], ['name' => 'Program Admin', 'password' => 'password', 'role' => 'admin']);
 
         // Demo family so the app has something to show.

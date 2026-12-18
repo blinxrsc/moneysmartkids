@@ -5,6 +5,12 @@ import { rm, Stat } from '../../Components/ui';
 export default function Dashboard({ stats, pointsPerRm }) {
     return (
         <AdminLayout title="Overview">
+            <div className="mb-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <Stat label="Active centres" value={stats.centres_active} sub={`${stats.centres_pending} pending setup`} emoji="🏫" tone="brand" />
+                <Stat label="Licences ending soon" value={stats.centres_expiring} sub="within 60 days" emoji="⏳" tone="coin" />
+                <Stat label="Licence fees unpaid" value={rm(stats.licence_outstanding)} emoji="🧾" tone="berry" />
+                <Stat label="Teachers & cohorts" value={<Link href={route('manage.teachers.index')} className="underline">Manage</Link>} emoji="👩‍🏫" tone="grape" />
+            </div>
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 <Stat label="Parents" value={stats.parents} emoji="👨‍👩‍👧" tone="sky" />
                 <Stat label="Children" value={stats.children} emoji="🧒" tone="grape" />

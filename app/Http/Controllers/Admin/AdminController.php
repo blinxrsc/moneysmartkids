@@ -26,8 +26,14 @@ class AdminController extends Controller
         Redemption::where('status', 'cooling_off')->where('cooling_ends_at', '<=', now())->update(['status' => 'awaiting_parent']);
         $activeSubs = Subscription::with('plan')->get()->filter->grantsAccess();
 
+        $centres = \App\Models\Centre::all();
+
         return Inertia::render('Admin/Dashboard', [
             'stats' => [
+                'centres_active' => $centres->filter(fn ($c) => $c->effectiveStatus() === 'active')->count(),
+                'centres_pending' => $centres->where('status', 'pending')->count(),
+                'centres_expiring' => $centres->filter->expiryWarning()->count(),
+                'licence_outstanding' => \App\Models\LicenceFee::where('status', 'unpaid')->sum('amount_cents') / 100,
                 'parents' => User::where('role', 'parent')->count(),
                 'children' => Child::count(),
                 'active_subscriptions' => $activeSubs->where('status', '!=', 'trialing')->count(),

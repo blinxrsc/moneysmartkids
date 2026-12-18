@@ -6,7 +6,7 @@ import { FloatingBg, Flash, Logo, Mubin } from '../../Components/ui';
 const roles = [
     ['kid', '🎮', 'Children'],
     ['parent', '👨‍👩‍👧', 'Parents'],
-    ['admin', '🛡️', 'Admin'],
+    ['admin', '🏫', 'Centre & HQ'],
 ];
 
 export default function Login({ as }) {
@@ -56,7 +56,7 @@ export default function Login({ as }) {
                             <motion.form key="adult" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}
                                 onSubmit={(e) => { e.preventDefault(); adult.post('/login'); }}>
                                 <label className="label" htmlFor="email">Email address</label>
-                                <input id="email" type="email" className="input" placeholder={role === 'admin' ? 'admin@moneysmartkids.com' : 'parent@example.com'}
+                                <input id="email" type="email" className="input" placeholder={role === 'admin' ? 'you@yourcentre.com' : 'parent@example.com'}
                                     value={adult.data.email} onChange={(e) => adult.setData('email', e.target.value)} autoComplete="email" />
                                 <label className="label mt-4" htmlFor="password">Password</label>
                                 <input id="password" type="password" className="input" value={adult.data.password}

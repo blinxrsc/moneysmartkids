@@ -17,13 +17,14 @@ class HandleInertiaRequests extends Middleware
 
         return array_merge(parent::share($request), [
             'auth' => [
-                'user' => $user ? ['id' => $user->id, 'name' => $user->name, 'email' => $user->email, 'role' => $user->role] : null,
+                'user' => $user ? ['id' => $user->id, 'name' => $user->name, 'email' => $user->email, 'role' => $user->role, 'role_label' => \App\Models\User::ROLE_LABELS[$user->role] ?? $user->role] : null,
             ],
             'kid' => fn () => $childId ? Child::find($childId)?->summary() : null,
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'celebrate' => fn () => $request->session()->get('celebrate'),
                 'quizResult' => fn () => $request->session()->get('quizResult'),
+                'tempPassword' => fn () => $request->session()->get('tempPassword'),
             ],
         ]);
     }

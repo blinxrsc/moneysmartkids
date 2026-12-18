@@ -70,7 +70,29 @@ Open http://localhost:8000.
 | Kid: Aina, 9 (has 1,450 BP) | code `AIN-A01` |
 | Kid: Danial, 12 | code `DAN-12X` |
 
+| Licensee owner (centre MSK-0001) | licensee@moneysmartkids.test / `password` |
+| Teacher (MSK-0001) | teacher@moneysmartkids.test / `password` |
+
 **Change or delete these accounts before going live.**
+
+## MSK LMS 2027 — Module 1: Centre & Cohort Management
+
+Built against the URS (FR-001, FR-002).
+
+| Who | Where | What they can do |
+| --- | --- | --- |
+| HQ (role `admin`) | Admin → Centres | Create centres (code `MSK-0001` …), set licence package, licence period, status, owner, royalty split (HQ % / centre %), bank account (encrypted); issue, record or cancel licence fees; renew licences; see each centre's change history |
+| HQ | Admin → Licence packages | Edit the RM9,000 / RM15,000 packages (length and student cap are placeholders) |
+| Licensee owner (role `licensee`) | `/centre` | See their centre, status, licence period, package, royalty split; pay licence fees online |
+| HQ and licensee | Teachers, Cohorts | Add, edit, disable teachers; reset passwords; assign teachers to cohorts and learning modules; create cohorts per intake month and age group |
+| Teacher (role `teacher`) | `/teacher` | See their centre, cohorts and assigned modules |
+
+- New owners and teachers get a temporary password shown once to whoever created them; they must change it at first login. Disabled accounts cannot log in.
+- A centre starts as **pending** and becomes **active** when its first licence fee is paid; the licence period then starts that day unless set. An active centre past its end date shows as **expired**; a warning appears 60 days before.
+- Payments now go through `App\Services\PaymentService`, which handles subscriptions and licence fees and ignores duplicate gateway callbacks (FR-006).
+- Every change to centres, fees, teachers and cohorts, and every staff login, is written to `audit_logs`.
+
+**Deploying this update:** pull the code, then `composer install`, `npm install && npm run build`, `php artisan migrate`, `php artisan db:seed --class=CentreSeeder` (adds the two licence packages and a demo centre; skip or delete the demo users in production), and `php artisan optimize:clear && php artisan config:cache && php artisan route:cache`.
 
 ## How the flow works
 

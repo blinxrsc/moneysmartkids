@@ -20,12 +20,22 @@ class AuthController extends Controller
     public function login(Request $request)
     {
         $data = $request->validate(['email' => 'required|email', 'password' => 'required', 'remember' => 'boolean']);
-        if (! Auth::attempt(['email' => $data['email'], 'password' => $data['password']], $data['remember'] ?? false)) {
+        if (! Auth::attempt(['email' => strtolower($data['email']), 'password' => $data['password']], $data['remember'] ?? false)) {
             return back()->withErrors(['email' => 'That email and password don\'t match.']);
         }
-        $request->session()->regenerate();
+        $user = Auth::user();
+        if (! $user->is_active) {
+            Auth::logout();
 
-        return Auth::user()->isAdmin() ? redirect()->route('admin.dashboard') : redirect()->intended(route('parent.dashboard'));
+            return back()->withErrors(['email' => 'This account has been disabled. Please contact your centre or Money Smart Kids HQ.']);
+        }
+        $request->session()->regenerate();
+        $user->forceFill(['last_login_at' => now()])->save();
+        \App\Models\AuditLog::record('auth.login', $user);
+
+        return $user->role === \App\Models\User::PARENT
+            ? redirect()->intended(route('parent.dashboard'))
+            : redirect()->route($user->homeRoute());
     }
 
     public function kidLogin(Request $request)

@@ -3,31 +3,36 @@
 namespace App\Http\Controllers;
 
 use App\Models\Payment;
-use App\Models\Plan;
-use App\Services\SubscriptionService;
+use App\Services\PaymentService;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
 class PaymentController extends Controller
 {
     /** Fake FPX page used only when PAYMENT_GATEWAY=simulated. */
-    public function simulated(Request $request, Payment $payment, Plan $plan)
+    public function simulated(Request $request, Payment $payment)
     {
         abort_unless($payment->user_id === $request->user()->id && config('services.payment_gateway') === 'simulated', 403);
 
-        return Inertia::render('Parent/SimulatedPayment', ['payment' => $payment, 'plan' => $plan]);
+        return Inertia::render('Parent/SimulatedPayment', [
+            'payment' => ['id' => $payment->id, 'amount_cents' => $payment->amount_cents, 'description' => $payment->description, 'status' => $payment->status],
+            'cancelUrl' => route($request->user()->homeRoute()),
+        ]);
     }
 
-    public function simulatedConfirm(Request $request, Payment $payment, Plan $plan, SubscriptionService $subs)
+    public function simulatedConfirm(Request $request, Payment $payment, PaymentService $payments)
     {
         abort_unless($payment->user_id === $request->user()->id && config('services.payment_gateway') === 'simulated', 403);
-        $subs->markPaid($payment, $plan, 'SIM-'.strtoupper(bin2hex(random_bytes(4))));
+        $payments->complete($payment, 'SIM-'.strtoupper(bin2hex(random_bytes(4))));
 
-        return redirect()->route('parent.dashboard')->with('success', "You're subscribed to {$plan->name}! 🎉")->with('celebrate', true);
+        $user = $request->user();
+        $message = $payment->payable_type ? 'Payment received. Thank you!' : "You're subscribed! 🎉";
+
+        return redirect()->route($user->homeRoute())->with('success', $message)->with('celebrate', true);
     }
 
-    /** Billplz server-to-server callback. */
-    public function billplzCallback(Request $request, SubscriptionService $subs)
+    /** Billplz server-to-server callback. Repeated callbacks for the same bill are ignored. */
+    public function billplzCallback(Request $request, PaymentService $payments)
     {
         $data = $request->all();
         $signature = $data['x_signature'] ?? '';
@@ -38,8 +43,7 @@ class PaymentController extends Controller
 
         if (($data['paid'] ?? '') === 'true') {
             $payment = Payment::where('gateway', 'billplz')->where('gateway_reference', $data['id'] ?? '')->firstOrFail();
-            $plan = Plan::findOrFail($payment->plan_id);
-            $subs->markPaid($payment, $plan, $data['id']);
+            $payments->complete($payment, $data['id']);
         }
 
         return response('OK');

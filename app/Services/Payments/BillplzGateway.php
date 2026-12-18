@@ -3,7 +3,6 @@
 namespace App\Services\Payments;
 
 use App\Models\Payment;
-use App\Models\Plan;
 use App\Models\User;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
@@ -20,7 +19,7 @@ class BillplzGateway implements PaymentGateway
         return 'billplz';
     }
 
-    public function startPayment(Payment $payment, Plan $plan, User $user): string
+    public function startPayment(Payment $payment, User $user): string
     {
         $key = config('services.billplz.key');
         if (! $key) {
@@ -32,7 +31,7 @@ class BillplzGateway implements PaymentGateway
             'email' => $user->email,
             'name' => $user->name,
             'amount' => $payment->amount_cents,
-            'description' => "Money Smart Kids - {$plan->name}",
+            'description' => 'Money Smart Kids - '.($payment->description ?? 'Payment'),
             'callback_url' => route('payments.billplz.callback'),
             'redirect_url' => route('parent.billing'),
             'reference_1_label' => 'Payment',
