@@ -1,0 +1,131 @@
+# Money Smart Kids
+
+A subscription web app that teaches kids aged 5–13 to save and invest through 9 game-based modules. Kids earn Bonus Points (BP) that grow in a Savings Vault and can be redeemed for cash, gold, vouchers or donations — with a cooling-off period and parent approval.
+
+## Stack
+
+| Layer | Choice | Why |
+| --- | --- | --- |
+| Backend | Laravel 13 (PHP 8.3+) | Auth, validation, scheduler, file uploads and admin built in |
+| Frontend | React 18 + Inertia.js 2 | One app, no separate API; React for the animated kid UI |
+| Styling / animation | Tailwind CSS 3, Framer Motion, canvas-confetti | Playful, bouncy UI |
+| Database | **PostgreSQL 14+** | Strict transactions and row locks keep the points ledger and payouts exact; MySQL 8 also works |
+| File storage | `public` disk (local) → S3 / DigitalOcean Spaces in production | Uploaded module videos, images and PDFs |
+| Payments | Simulated FPX page for testing; Billplz gateway included | Malaysian FPX, cards and e-wallets |
+
+## Server setup (AlmaLinux 9 / Amazon Linux 2023)
+
+Check which one you have with `cat /etc/os-release`.
+
+**AlmaLinux 9** (PHP 8.3 from the Remi repository):
+
+```bash
+sudo dnf install -y epel-release https://rpms.remirepo.net/enterprise/remi-release-9.rpm
+sudo dnf module reset -y php && sudo dnf module enable -y php:remi-8.3
+sudo dnf install -y php php-cli php-fpm php-pgsql php-mbstring php-xml php-bcmath php-intl php-zip php-gd php-opcache unzip git
+sudo dnf module enable -y postgresql:16 && sudo dnf install -y postgresql-server
+```
+
+**Amazon Linux 2023**:
+
+```bash
+sudo dnf install -y php8.3 php8.3-cli php8.3-fpm php8.3-pgsql php8.3-mbstring php8.3-xml php8.3-bcmath php8.3-intl php8.3-zip php8.3-gd php8.3-opcache unzip git
+sudo dnf install -y postgresql16-server
+```
+
+Then on both:
+
+```bash
+sudo postgresql-setup --initdb && sudo systemctl enable --now postgresql
+sudo -u postgres psql -c "CREATE USER msk WITH PASSWORD 'choose-a-strong-password';"
+sudo -u postgres psql -c "CREATE DATABASE moneysmartkids OWNER msk;"
+# allow password logins: in /var/lib/pgsql/data/pg_hba.conf change "ident" to "scram-sha-256" for 127.0.0.1 and ::1, then
+sudo systemctl restart postgresql
+```
+
+Install Node.js 20+ for the front-end build (`sudo dnf install -y nodejs` gives a recent version on both systems; check with `node -v`).
+
+## Quick start (local)
+
+```bash
+composer install
+npm install
+cp .env.example .env
+php artisan key:generate
+# create a PostgreSQL database and user, then set DB_* in .env
+php artisan migrate --seed
+php artisan storage:link
+npm run build          # or: npm run dev
+php artisan serve
+```
+
+Open http://localhost:8000.
+
+### Demo accounts (created by the seeder)
+
+| Role | Login |
+| --- | --- |
+| Admin | admin@moneysmartkids.test / `password` |
+| Parent (Family plan, 2 kids) | parent@moneysmartkids.test / `password` |
+| Kid: Aina, 9 (has 1,450 BP) | code `AIN-A01` |
+| Kid: Danial, 12 | code `DAN-12X` |
+
+**Change or delete these accounts before going live.**
+
+## How the flow works
+
+1. **Parent** registers → starts the 14-day free trial or picks a paid plan → pays (FPX) → adds children (each gets an access code).
+2. **Kid** logs in with the code (or the parent taps *Play*) → each module has 4 steps: Story → Game (score ≥ 50) → Quiz (≥ 2 of 3) → Home mission.
+3. Completing a module pays Bonus Points into the **Pocket**. Extras: +20% for a perfect first-try quiz, +50 for a parent-confirmed mission, +30 per 7-day streak, +500 for finishing a tier, chore points (weekly cap).
+4. Kids move points to the **Savings Vault** (1% weekly interest, capped at 50 BP/week) or **lock** them for a goal (4 weeks → +10%; unlocking early pays no bonus). Pocket points can buy avatars.
+5. With ≥ 1,000 BP in the Vault, kids request a **reward**: cash, gold, voucher or donation. Points are held for a **7-day cooling-off**; cancelling returns them plus 5%.
+6. The **parent approves** (entering the bank account or gold account, stored encrypted) or declines (points go back).
+7. **Admin** pays out and records the transfer/partner reference. Gold is converted at the gold price on the approval date.
+
+All rates, thresholds and minimums are editable in **Admin → Plans & rules**. Every point movement is a row in `point_transactions`, so balances can always be audited.
+
+## Admin
+
+- **Modules & content**: edit text, Bonus Points, ages, missions, quiz questions; upload videos (MP4/WebM up to 200 MB), images or PDF worksheets, or paste a YouTube link. Advanced game settings are JSON (e.g. items in Swipe It!, events in Island Investor).
+- **Payouts**: approved rewards with the parent's payout details → mark paid with a reference.
+- **Plans & rules**: subscription prices and child limits, Bonus Points rules, daily gold price.
+- **Families**: parents, plans and children.
+
+## Going live checklist
+
+1. **Server**: PHP 8.3+ with `pdo_pgsql`, PostgreSQL, Node 20+ for the build. Laravel Forge + DigitalOcean/AWS, or a Malaysian VPS. Point the web root at `public/`.
+2. `.env`: `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL=https://your-domain`, database, mail (for password reset — not built yet), `FILESYSTEM_DISK` (use `s3` for large videos).
+3. **Scheduler** (weekly interest, goal-lock payouts, cooling-off): add a cron entry
+   `* * * * * cd /path/to/app && php artisan schedule:run >> /dev/null 2>&1`
+4. **Payments**: create a Billplz account, then set `PAYMENT_GATEWAY=billplz`, `BILLPLZ_API_KEY`, `BILLPLZ_COLLECTION_ID`, `BILLPLZ_X_SIGNATURE`, `BILLPLZ_SANDBOX=false`. Test in the Billplz sandbox first. Plans are charged per period; automatic renewal reminders are not built yet.
+5. **Gold**: sign up with a licensed, Shariah-compliant gold partner and set the daily price in Admin.
+6. **Legal**: have a Malaysian lawyer review cash and gold redemption (Bank Negara stored-value rules) and your PDPA privacy notice and terms before launch.
+7. Replace the placeholder plan prices, charity list and voucher list (`app/Http/Controllers/Kid/WalletController.php`).
+
+## Known limits of this MVP
+
+- Game scores are reported by the browser; a determined user could fake a score. Points per module are still paid only once.
+- No password-reset email, email verification, or renewal reminders yet.
+- Billplz integration is written but untested against a live account; the simulated gateway is what has been tested.
+- Single language (English). Bahasa Melayu can be added with Laravel's translation files and a React i18n helper.
+
+## Tests
+
+```bash
+vendor/bin/phpunit
+```
+
+Covers module rewards and perfect-quiz bonus, failed quizzes, cooling-off and gold conversion, cancel bonus and decline refunds, redemption threshold, weekly interest cap, goal locks, family data isolation, kid login gating and plan child limits.
+
+## Project layout
+
+```
+app/Services/PointsService.php        all Bonus Point rules (ledger, vault, locks, redemptions)
+app/Services/SubscriptionService.php  trials, checkout, renewals
+app/Services/Payments/                gateway interface, Simulated + Billplz
+app/Http/Controllers/{Parent,Kid,Admin}/
+database/seeders/ModuleSeeder.php     the 9 modules: lessons, game settings, quizzes
+resources/js/Pages/{Parent,Kid,Admin} React pages
+resources/js/Games/                   the 9 mini-games
+resources/js/Components/ui.jsx        shared UI, Mubin mascot and logo files (public/images/brand), confetti
+```

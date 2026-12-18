@@ -1,0 +1,205 @@
+import { useState } from 'react';
+import { Link, router, useForm } from '@inertiajs/react';
+import { motion } from 'framer-motion';
+import ParentLayout from '../../Layouts/ParentLayout';
+import { ago, bp, date, Empty, Modal, Pop, rm, Stat, StatusChip } from '../../Components/ui';
+
+const freeAvatars = ['🐷', '🐱', '🐶'];
+
+function AddChild({ open, onClose }) {
+    const form = useForm({ name: '', age: 8, avatar: '🐷' });
+    return (
+        <Modal open={open} onClose={onClose} title="Add a child 🎉">
+            <form onSubmit={(e) => { e.preventDefault(); form.post(route('parent.children.store'), { onSuccess: () => { form.reset(); onClose(); } }); }}>
+                <label className="label">First name or nickname</label>
+                <input className="input" value={form.data.name} onChange={(e) => form.setData('name', e.target.value)} />
+                {form.errors.name && <p className="mt-1 text-sm font-bold text-rose-500">{form.errors.name}</p>}
+                <label className="label mt-4">Age</label>
+                <input type="number" min="5" max="13" className="input" value={form.data.age} onChange={(e) => form.setData('age', e.target.value)} />
+                <label className="label mt-4">Pick an avatar</label>
+                <div className="flex gap-3">
+                    {freeAvatars.map((a) => (
+                        <button type="button" key={a} onClick={() => form.setData('avatar', a)}
+                            className={`grid h-16 w-16 place-items-center rounded-2xl text-4xl ${form.data.avatar === a ? 'bg-amber-200 ring-4 ring-amber-400' : 'bg-slate-100'}`}>{a}</button>
+                    ))}
+                </div>
+                <p className="mt-2 text-sm text-slate-500">More avatars can be bought with Bonus Points inside the app.</p>
+                <button className="btn-primary mt-6 w-full" disabled={form.processing}>Add child</button>
+            </form>
+        </Modal>
+    );
+}
+
+function Approve({ r, onClose }) {
+    const form = useForm({ payout_details: '' });
+    if (!r) return null;
+    const needs = r.reward_type === 'cash' ? 'Bank name, account holder and account number for the child\'s savings account'
+        : r.reward_type === 'gold' ? 'Your gold account ID with our gold partner' : null;
+    return (
+        <Modal open={!!r} onClose={onClose} title={`Approve ${r.child.name}'s reward`}>
+            <div className="mb-4 rounded-2xl bg-amber-50 p-4">
+                <div className="font-display text-2xl font-extrabold">{r.reward.emoji} {r.reward.label}{r.choice ? ` · ${r.choice}` : ''}</div>
+                <div className="font-bold text-slate-600">{bp(r.points)} = {rm(r.rm_value)}{r.reward_type === 'gold' ? ' of gold at today\'s price' : ''}</div>
+            </div>
+            <form onSubmit={(e) => { e.preventDefault(); form.post(route('parent.redemptions.approve', r.id), { onSuccess: onClose }); }}>
+                {needs && (
+                    <>
+                        <label className="label">{needs}</label>
+                        <textarea className="input" rows="3" value={form.data.payout_details} onChange={(e) => form.setData('payout_details', e.target.value)} />
+                        <p className="mt-1 text-xs text-slate-500">Stored encrypted and only used by the Money Smart Kids team to send this reward.</p>
+                        {form.errors.payout_details && <p className="mt-1 text-sm font-bold text-rose-500">{form.errors.payout_details}</p>}
+                    </>
+                )}
+                {!needs && <p className="text-slate-600">We will send the {r.reward_type === 'donate' ? 'donation certificate' : 'voucher'} to your email.</p>}
+                <div className="mt-6 flex gap-3">
+                    <button className="btn-primary flex-1" disabled={form.processing}>Approve ✅</button>
+                    <button type="button" className="btn-ghost" onClick={() => router.post(route('parent.redemptions.decline', r.id), {}, { onSuccess: onClose })}>Decline</button>
+                </div>
+            </form>
+        </Modal>
+    );
+}
+
+export default function Dashboard({ subscription, children, missions, chores, redemptions, activity }) {
+    const [adding, setAdding] = useState(false);
+    const [approving, setApproving] = useState(null);
+    const totalPoints = children.reduce((s, c) => s + c.total_points, 0);
+    const active = subscription && ['trialing', 'active', 'cancelled'].includes(subscription.status);
+    const todo = missions.length + chores.length + redemptions.filter((r) => r.status === 'awaiting_parent').length;
+
+    return (
+        <ParentLayout title="Family HQ">
+            <motion.h1 initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="text-4xl font-extrabold">Welcome back! 🎉</motion.h1>
+            <p className="mb-6 text-lg text-slate-600">Manage your children's money adventure.</p>
+
+            <div className="grid gap-5 lg:grid-cols-3">
+                <Pop className="card lg:col-span-2">
+                    <div className="flex flex-wrap items-center justify-between gap-4">
+                        <div>
+                            <div className="label">Subscription</div>
+                            {subscription ? (
+                                <>
+                                    <div className="font-display text-2xl font-extrabold">{subscription.plan} <span className={`chip ml-1 ${active ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}`}>{subscription.status}</span></div>
+                                    <div className="text-slate-600">{subscription.status === 'trialing' ? 'Trial ends' : active ? (subscription.status === 'cancelled' ? 'Access until' : 'Renews') : 'Ended'} {date(subscription.ends_at)}</div>
+                                </>
+                            ) : <div className="font-display text-2xl font-extrabold">No plan yet</div>}
+                        </div>
+                        <Link href={route('parent.billing')} className={active ? 'btn-ghost btn-sm' : 'btn-primary btn-sm'}>{active ? 'Change plan' : 'Choose a plan'}</Link>
+                    </div>
+                </Pop>
+                <Pop delay={0.05} className="rounded-3xl bg-gradient-to-br from-amber-300 to-pink-300 p-6 shadow-soft">
+                    <div className="font-display text-2xl font-extrabold">Child login portal 🎮</div>
+                    <p className="mt-1 font-semibold text-slate-700">Kids log in with their code at <b>/login → Children</b>, or tap "Play" on a child below.</p>
+                    <Link href={route('login', { as: 'kid' })} className="btn-ghost btn-sm mt-3">Open kid login</Link>
+                </Pop>
+            </div>
+
+            <div className="mt-6 grid gap-4 sm:grid-cols-3">
+                <Stat label="Family points" value={totalPoints.toLocaleString()} sub={`≈ ${rm(totalPoints / 100)}`} emoji="🪙" tone="coin" />
+                <Stat label="Modules done" value={children.reduce((s, c) => s + c.modules_done, 0)} sub={`across ${children.length} children`} emoji="📚" tone="brand" />
+                <Stat label="Needs you" value={todo} sub="missions, chores & rewards" emoji="👀" tone="berry" />
+            </div>
+
+            <section className="mt-8">
+                <div className="mb-3 flex items-center justify-between">
+                    <h2 className="text-2xl font-extrabold">Your children ({children.length}{subscription ? `/${subscription.max_children}` : ''}) 👨‍👩‍👧</h2>
+                    <button onClick={() => setAdding(true)} className="btn-primary btn-sm" disabled={!active}>+ Add child</button>
+                </div>
+                {children.length === 0 ? <Empty emoji="🐣">{active ? 'Add your first child to start the adventure.' : 'Choose a plan first, then add your children.'}</Empty> : (
+                    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                        {children.map((c, i) => (
+                            <Pop key={c.id} delay={i * 0.05} className="card">
+                                <div className="flex items-center gap-3">
+                                    <span className="grid h-16 w-16 place-items-center rounded-2xl bg-gradient-to-br from-amber-100 to-pink-100 text-4xl">{c.avatar}</span>
+                                    <div className="flex-1">
+                                        <div className="font-display text-2xl font-extrabold">{c.name}</div>
+                                        <div className="text-sm font-bold text-slate-500">Age {c.age} · Level {c.level} · {c.xp} XP</div>
+                                    </div>
+                                </div>
+                                <div className="mt-3 flex flex-wrap gap-2">
+                                    <span className="chip bg-sky-100 text-sky-700">🔑 {c.access_code}</span>
+                                    {c.streak_days > 0 && <span className="chip bg-orange-100 text-orange-700">🔥 {c.streak_days} day streak</span>}
+                                    <span className="chip bg-emerald-100 text-emerald-700">📚 {c.modules_done}/9</span>
+                                </div>
+                                <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+                                    {[['Pocket', c.balances.pocket, '👛'], ['Vault', c.balances.vault, '🏦'], ['Locked', c.balances.locked, '🔒']].map(([l, v, e]) => (
+                                        <div key={l} className="rounded-2xl bg-slate-50 p-2">
+                                            <div className="text-xs font-bold text-slate-500">{e} {l}</div>
+                                            <div className="font-display text-lg font-extrabold">{v}</div>
+                                        </div>
+                                    ))}
+                                </div>
+                                <div className="mt-4 flex gap-2">
+                                    <button onClick={() => router.post(route('parent.children.play', c.id))} className="btn-coin btn-sm flex-1">▶ Play</button>
+                                    <Link href={route('parent.children.show', c.id)} className="btn-ghost btn-sm flex-1">Details</Link>
+                                </div>
+                            </Pop>
+                        ))}
+                    </div>
+                )}
+            </section>
+
+            <div className="mt-8 grid gap-6 lg:grid-cols-2">
+                <section className="card">
+                    <h2 className="mb-4 text-2xl font-extrabold">🎁 Reward requests</h2>
+                    {redemptions.length === 0 ? <Empty emoji="🏦">No requests. Your kids are saving!</Empty> : (
+                        <ul className="space-y-3">
+                            {redemptions.map((r) => (
+                                <li key={r.id} className="flex flex-wrap items-center gap-3 rounded-2xl bg-slate-50 p-3">
+                                    <span className="text-3xl">{r.child.avatar}</span>
+                                    <div className="flex-1">
+                                        <div className="font-bold">{r.child.name} · {r.reward.emoji} {r.reward.label}{r.choice ? ` (${r.choice})` : ''}</div>
+                                        <div className="text-sm text-slate-600">{bp(r.points)} = {rm(r.rm_value)}</div>
+                                        <StatusChip status={r.status} />
+                                        {r.status === 'cooling_off' && <span className="ml-2 text-xs text-slate-500">ready {date(r.cooling_ends_at)}</span>}
+                                    </div>
+                                    {r.status === 'awaiting_parent' && <button className="btn-primary btn-sm" onClick={() => setApproving(r)}>Review</button>}
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                    <p className="mt-3 text-xs text-slate-500">Every request waits through a cooling-off period first, so your child can change their mind and keep saving.</p>
+                </section>
+
+                <section className="card">
+                    <h2 className="mb-4 text-2xl font-extrabold">🏠 Missions & chores to confirm</h2>
+                    {missions.length + chores.length === 0 ? <Empty emoji="✨">Nothing to confirm right now.</Empty> : (
+                        <ul className="space-y-3">
+                            {missions.map((m) => (
+                                <li key={'m' + m.id} className="rounded-2xl bg-slate-50 p-3">
+                                    <div className="font-bold">{m.child.avatar} {m.child.name} · {m.module.emoji} {m.module.title}</div>
+                                    <div className="text-sm text-slate-600">Mission: {m.module.mission}</div>
+                                    {m.note && <div className="mt-1 rounded-xl bg-white p-2 text-sm italic">"{m.note}"</div>}
+                                    <div className="mt-2 flex gap-2">
+                                        <button className="btn-primary btn-sm" onClick={() => router.post(route('parent.missions.confirm', m.id), { approve: true })}>They did it ✅</button>
+                                        <button className="btn-ghost btn-sm" onClick={() => router.post(route('parent.missions.confirm', m.id), { approve: false })}>Try again</button>
+                                    </div>
+                                </li>
+                            ))}
+                            {chores.map((c) => (
+                                <li key={'c' + c.id} className="flex items-center gap-3 rounded-2xl bg-slate-50 p-3">
+                                    <div className="flex-1 font-bold">{c.child.avatar} {c.child.name} · 🧹 {c.title} <span className="text-sm text-slate-500">({c.bonus_points} BP)</span></div>
+                                    <button className="btn-primary btn-sm" onClick={() => router.post(route('parent.chores.confirm', c.id))}>Confirm</button>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </section>
+            </div>
+
+            <section className="card mt-6">
+                <h2 className="mb-4 text-2xl font-extrabold">⚡ Recent activity</h2>
+                {activity.length === 0 ? <Empty>No activity yet.</Empty> : (
+                    <ul className="divide-y divide-slate-100">
+                        {activity.map((a, i) => (
+                            <li key={i} className="flex items-center gap-3 py-2"><span className="text-2xl">{a.emoji}</span><span className="flex-1 font-semibold">{a.message}</span><span className="text-sm text-slate-400">{ago(a.at)}</span></li>
+                        ))}
+                    </ul>
+                )}
+            </section>
+
+            <AddChild open={adding} onClose={() => setAdding(false)} />
+            <Approve r={approving} onClose={() => setApproving(null)} />
+        </ParentLayout>
+    );
+}
