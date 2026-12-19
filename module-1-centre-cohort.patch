@@ -1,0 +1,3329 @@
+From 9f1661db6d06196ec7d9c6abf1034fb676cc09f3 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 18 Dec 2026 12:32:44 +0800
+Subject: [PATCH] Module 1: Centre & Cohort Management (URS FR-001, FR-002)
+
+- Roles: licensee owner and teacher logins alongside HQ admin and parent;
+  temporary passwords with forced change; disabled accounts blocked
+- Centres: HQ creates centres with licence package, period, status, owner,
+  royalty split and encrypted bank account; renewals and change history
+- Licence fees: issue, pay online (simulated gateway), record bank transfer,
+  cancel; first payment activates the centre
+- Payments: PaymentService handles subscriptions and licence fees and
+  ignores duplicate callbacks
+- Teachers: HQ and licensees add, edit, disable, reset password, assign to
+  cohorts and learning modules (scoped to their own centres)
+- Cohorts per centre, intake month and age group, with lead/assistant teachers
+- Licensee and teacher portals; HQ overview shows centre figures
+- Audit log for centre, fee, teacher, cohort changes and staff logins
+- 10 new feature tests
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SVgnrgNDWdoBGdJQCxTNE5
+---
+ README.md                                     |  22 ++
+ app/Http/Controllers/AccountController.php    |  30 +++
+ .../Controllers/Admin/AdminController.php     |   6 +
+ .../Controllers/Admin/CentreController.php    | 231 ++++++++++++++++++
+ .../Admin/LicencePackageController.php        |  52 ++++
+ app/Http/Controllers/AuthController.php       |  14 +-
+ .../Centre/DashboardController.php            |  41 ++++
+ .../Controllers/Manage/CohortController.php   | 128 ++++++++++
+ .../Controllers/Manage/TeacherController.php  | 133 ++++++++++
+ app/Http/Controllers/PaymentController.php    |  26 +-
+ .../Teacher/DashboardController.php           |  24 ++
+ app/Http/Middleware/EnsureAccountReady.php    |  34 +++
+ app/Http/Middleware/EnsureRole.php            |   8 +-
+ app/Http/Middleware/HandleInertiaRequests.php |   3 +-
+ app/Models/AuditLog.php                       |  34 +++
+ app/Models/Centre.php                         | 108 ++++++++
+ app/Models/Cohort.php                         |  33 +++
+ app/Models/LicenceFee.php                     |  54 ++++
+ app/Models/LicencePackage.php                 |  22 ++
+ app/Models/Payment.php                        |   6 +
+ app/Models/User.php                           |  86 ++++++-
+ app/Services/LicenceFeeService.php            |  88 +++++++
+ app/Services/PaymentService.php               |  38 +++
+ app/Services/Payments/BillplzGateway.php      |   5 +-
+ app/Services/Payments/PaymentGateway.php      |   5 +-
+ app/Services/Payments/SimulatedGateway.php    |   5 +-
+ app/Services/StaffAccountService.php          |  39 +++
+ app/Services/SubscriptionService.php          |   3 +-
+ bootstrap/app.php                             |   3 +-
+ ...000100_create_centre_and_cohort_tables.php | 139 +++++++++++
+ database/seeders/CentreSeeder.php             |  57 +++++
+ database/seeders/DatabaseSeeder.php           |   2 +
+ resources/js/Components/staff.jsx             |  77 ++++++
+ resources/js/Layouts/AdminLayout.jsx          |  36 +--
+ resources/js/Layouts/StaffLayout.jsx          |  89 +++++++
+ resources/js/Pages/Account/Password.jsx       |  27 ++
+ resources/js/Pages/Admin/Centres/Form.jsx     | 111 +++++++++
+ resources/js/Pages/Admin/Centres/Index.jsx    |  50 ++++
+ resources/js/Pages/Admin/Centres/Show.jsx     | 194 +++++++++++++++
+ resources/js/Pages/Admin/Dashboard.jsx        |   6 +
+ resources/js/Pages/Admin/LicencePackages.jsx  |  49 ++++
+ resources/js/Pages/Auth/Login.jsx             |   4 +-
+ resources/js/Pages/Centre/Dashboard.jsx       |  98 ++++++++
+ resources/js/Pages/Manage/Cohorts.jsx         | 113 +++++++++
+ resources/js/Pages/Manage/Teachers.jsx        | 107 ++++++++
+ .../js/Pages/Parent/SimulatedPayment.jsx      |   8 +-
+ resources/js/Pages/Teacher/Dashboard.jsx      |  39 +++
+ routes/web.php                                |  62 ++++-
+ tests/Feature/CentreCohortTest.php            | 175 +++++++++++++
+ 49 files changed, 2654 insertions(+), 70 deletions(-)
+ create mode 100644 app/Http/Controllers/AccountController.php
+ create mode 100644 app/Http/Controllers/Admin/CentreController.php
+ create mode 100644 app/Http/Controllers/Admin/LicencePackageController.php
+ create mode 100644 app/Http/Controllers/Centre/DashboardController.php
+ create mode 100644 app/Http/Controllers/Manage/CohortController.php
+ create mode 100644 app/Http/Controllers/Manage/TeacherController.php
+ create mode 100644 app/Http/Controllers/Teacher/DashboardController.php
+ create mode 100644 app/Http/Middleware/EnsureAccountReady.php
+ create mode 100644 app/Models/AuditLog.php
+ create mode 100644 app/Models/Centre.php
+ create mode 100644 app/Models/Cohort.php
+ create mode 100644 app/Models/LicenceFee.php
+ create mode 100644 app/Models/LicencePackage.php
+ create mode 100644 app/Services/LicenceFeeService.php
+ create mode 100644 app/Services/PaymentService.php
+ create mode 100644 app/Services/StaffAccountService.php
+ create mode 100644 database/migrations/2026_12_18_000100_create_centre_and_cohort_tables.php
+ create mode 100644 database/seeders/CentreSeeder.php
+ create mode 100644 resources/js/Components/staff.jsx
+ create mode 100644 resources/js/Layouts/StaffLayout.jsx
+ create mode 100644 resources/js/Pages/Account/Password.jsx
+ create mode 100644 resources/js/Pages/Admin/Centres/Form.jsx
+ create mode 100644 resources/js/Pages/Admin/Centres/Index.jsx
+ create mode 100644 resources/js/Pages/Admin/Centres/Show.jsx
+ create mode 100644 resources/js/Pages/Admin/LicencePackages.jsx
+ create mode 100644 resources/js/Pages/Centre/Dashboard.jsx
+ create mode 100644 resources/js/Pages/Manage/Cohorts.jsx
+ create mode 100644 resources/js/Pages/Manage/Teachers.jsx
+ create mode 100644 resources/js/Pages/Teacher/Dashboard.jsx
+ create mode 100644 tests/Feature/CentreCohortTest.php
+
+diff --git a/README.md b/README.md
+index a1fa371..b55f4b4 100644
+--- a/README.md
++++ b/README.md
+@@ -70,8 +70,30 @@ ### Demo accounts (created by the seeder)
+ | Kid: Aina, 9 (has 1,450 BP) | code `AIN-A01` |
+ | Kid: Danial, 12 | code `DAN-12X` |
+ 
++| Licensee owner (centre MSK-0001) | licensee@moneysmartkids.test / `password` |
++| Teacher (MSK-0001) | teacher@moneysmartkids.test / `password` |
++
+ **Change or delete these accounts before going live.**
+ 
++## MSK LMS 2027 — Module 1: Centre & Cohort Management
++
++Built against the URS (FR-001, FR-002).
++
++| Who | Where | What they can do |
++| --- | --- | --- |
++| HQ (role `admin`) | Admin → Centres | Create centres (code `MSK-0001` …), set licence package, licence period, status, owner, royalty split (HQ % / centre %), bank account (encrypted); issue, record or cancel licence fees; renew licences; see each centre's change history |
++| HQ | Admin → Licence packages | Edit the RM9,000 / RM15,000 packages (length and student cap are placeholders) |
++| Licensee owner (role `licensee`) | `/centre` | See their centre, status, licence period, package, royalty split; pay licence fees online |
++| HQ and licensee | Teachers, Cohorts | Add, edit, disable teachers; reset passwords; assign teachers to cohorts and learning modules; create cohorts per intake month and age group |
++| Teacher (role `teacher`) | `/teacher` | See their centre, cohorts and assigned modules |
++
++- New owners and teachers get a temporary password shown once to whoever created them; they must change it at first login. Disabled accounts cannot log in.
++- A centre starts as **pending** and becomes **active** when its first licence fee is paid; the licence period then starts that day unless set. An active centre past its end date shows as **expired**; a warning appears 60 days before.
++- Payments now go through `App\Services\PaymentService`, which handles subscriptions and licence fees and ignores duplicate gateway callbacks (FR-006).
++- Every change to centres, fees, teachers and cohorts, and every staff login, is written to `audit_logs`.
++
++**Deploying this update:** pull the code, then `composer install`, `npm install && npm run build`, `php artisan migrate`, `php artisan db:seed --class=CentreSeeder` (adds the two licence packages and a demo centre; skip or delete the demo users in production), and `php artisan optimize:clear && php artisan config:cache && php artisan route:cache`.
++
+ ## How the flow works
+ 
+ 1. **Parent** registers → starts the 14-day free trial or picks a paid plan → pays (FPX) → adds children (each gets an access code).
+diff --git a/app/Http/Controllers/AccountController.php b/app/Http/Controllers/AccountController.php
+new file mode 100644
+index 0000000..a8bdfe9
+--- /dev/null
++++ b/app/Http/Controllers/AccountController.php
+@@ -0,0 +1,30 @@
++<?php
++
++namespace App\Http\Controllers;
++
++use App\Models\AuditLog;
++use Illuminate\Http\Request;
++use Illuminate\Support\Facades\Hash;
++use Illuminate\Validation\Rules\Password;
++use Inertia\Inertia;
++
++class AccountController extends Controller
++{
++    public function password(Request $request)
++    {
++        return Inertia::render('Account/Password', ['forced' => (bool) $request->user()->must_change_password]);
++    }
++
++    public function updatePassword(Request $request)
++    {
++        $data = $request->validate([
++            'current_password' => 'required|current_password',
++            'password' => ['required', 'confirmed', Password::min(8)->letters()->numbers(), 'different:current_password'],
++        ]);
++        $user = $request->user();
++        $user->update(['password' => $data['password'], 'must_change_password' => false]);
++        AuditLog::record('user.password_changed', $user);
++
++        return redirect()->route($user->homeRoute())->with('success', 'Password updated.');
++    }
++}
+diff --git a/app/Http/Controllers/Admin/AdminController.php b/app/Http/Controllers/Admin/AdminController.php
+index d2b2cb0..524d52f 100644
+--- a/app/Http/Controllers/Admin/AdminController.php
++++ b/app/Http/Controllers/Admin/AdminController.php
+@@ -26,8 +26,14 @@ public function dashboard()
+         Redemption::where('status', 'cooling_off')->where('cooling_ends_at', '<=', now())->update(['status' => 'awaiting_parent']);
+         $activeSubs = Subscription::with('plan')->get()->filter->grantsAccess();
+ 
++        $centres = \App\Models\Centre::all();
++
+         return Inertia::render('Admin/Dashboard', [
+             'stats' => [
++                'centres_active' => $centres->filter(fn ($c) => $c->effectiveStatus() === 'active')->count(),
++                'centres_pending' => $centres->where('status', 'pending')->count(),
++                'centres_expiring' => $centres->filter->expiryWarning()->count(),
++                'licence_outstanding' => \App\Models\LicenceFee::where('status', 'unpaid')->sum('amount_cents') / 100,
+                 'parents' => User::where('role', 'parent')->count(),
+                 'children' => Child::count(),
+                 'active_subscriptions' => $activeSubs->where('status', '!=', 'trialing')->count(),
+diff --git a/app/Http/Controllers/Admin/CentreController.php b/app/Http/Controllers/Admin/CentreController.php
+new file mode 100644
+index 0000000..c74be77
+--- /dev/null
++++ b/app/Http/Controllers/Admin/CentreController.php
+@@ -0,0 +1,231 @@
++<?php
++
++namespace App\Http\Controllers\Admin;
++
++use App\Http\Controllers\Controller;
++use App\Models\AuditLog;
++use App\Models\Centre;
++use App\Models\LicenceFee;
++use App\Models\LicencePackage;
++use App\Models\User;
++use App\Services\LicenceFeeService;
++use App\Services\StaffAccountService;
++use Illuminate\Http\Request;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Validation\Rule;
++use Inertia\Inertia;
++
++/** FR-001: HQ creates centres, sets licence period, status, owner, package and royalty split. */
++class CentreController extends Controller
++{
++    public function index(Request $request)
++    {
++        $status = $request->query('status');
++        $centres = Centre::with(['owner', 'package'])->orderBy('code')->get()->map->summary();
++        if ($status) {
++            $centres = $centres->where('status', $status)->values();
++        }
++
++        return Inertia::render('Admin/Centres/Index', [
++            'centres' => $centres,
++            'status' => $status,
++            'counts' => Centre::all()->countBy(fn ($c) => $c->effectiveStatus()),
++            'expiring' => Centre::all()->filter->expiryWarning()->count(),
++        ]);
++    }
++
++    public function create()
++    {
++        return Inertia::render('Admin/Centres/Form', $this->formData(null));
++    }
++
++    public function store(Request $request, StaffAccountService $staff, LicenceFeeService $fees)
++    {
++        $data = $this->validated($request, null);
++        $temp = null;
++
++        $centre = DB::transaction(function () use ($data, $staff, $fees, &$temp) {
++            $ownerId = $data['owner_id'] ?? null;
++            if (($data['owner_mode'] ?? 'existing') === 'new') {
++                [$owner, $temp] = $staff->create(User::LICENSEE, $data['owner_name'], $data['owner_email'], $data['owner_phone'] ?? null);
++                $ownerId = $owner->id;
++            }
++            $centre = Centre::create([
++                ...$this->centreFields($data),
++                'code' => Centre::nextCode(),
++                'owner_id' => $ownerId,
++                'status' => 'pending',
++            ]);
++            AuditLog::record('centre.created', $centre, ['code' => $centre->code, 'name' => $centre->name]);
++            if (! empty($data['issue_fee']) && $centre->package) {
++                $fees->issue($centre, $centre->package);
++            }
++
++            return $centre;
++        });
++
++        $redirect = redirect()->route('admin.centres.show', $centre)->with('success', "Centre {$centre->code} created.");
++
++        return $temp ? $redirect->with('tempPassword', ['email' => $centre->owner->email, 'password' => $temp]) : $redirect;
++    }
++
++    public function show(Centre $centre)
++    {
++        $centre->load(['owner', 'package']);
++
++        return Inertia::render('Admin/Centres/Show', [
++            'centre' => [
++                ...$centre->summary(),
++                'company_name' => $centre->company_name,
++                'ssm_number' => $centre->ssm_number,
++                'email' => $centre->email,
++                'phone' => $centre->phone,
++                'address' => $centre->address,
++                'bank_name' => $centre->bank_name,
++                'bank_account_name' => $centre->bank_account_name,
++                'bank_account_masked' => $this->mask($centre->bank_account_number),
++                'notes' => $centre->notes,
++                'stored_status' => $centre->status,
++            ],
++            'fees' => $centre->licenceFees()->latest()->get()->map->toUi(),
++            'teachers' => $centre->teachers()->orderBy('name')->get(['id', 'name', 'email', 'phone', 'is_active']),
++            'cohorts' => $centre->cohorts()->withCount('teachers')->orderByDesc('intake_month')->get(),
++            'packages' => LicencePackage::where('is_active', true)->orderBy('fee_cents')->get(['id', 'name', 'fee_cents', 'duration_months']),
++            'audit' => AuditLog::with('user:id,name')->where('subject_type', $centre->getMorphClass())->where('subject_id', $centre->id)
++                ->latest('created_at')->limit(15)->get(['id', 'user_id', 'action', 'changes', 'created_at']),
++        ]);
++    }
++
++    public function edit(Centre $centre)
++    {
++        return Inertia::render('Admin/Centres/Form', $this->formData($centre));
++    }
++
++    public function update(Request $request, Centre $centre)
++    {
++        $data = $this->validated($request, $centre);
++        $fields = $this->centreFields($data);
++        $fields['owner_id'] = $data['owner_id'] ?? null;
++        if (empty($data['bank_account_number'])) {
++            unset($fields['bank_account_number']);   // keep the stored number unless a new one is typed
++        }
++        $centre->fill($fields);
++        $changes = collect($centre->getDirty())->except(['bank_account_number', 'updated_at'])->all();
++        $centre->save();
++        AuditLog::record('centre.updated', $centre, $changes);
++
++        return redirect()->route('admin.centres.show', $centre)->with('success', 'Centre saved.');
++    }
++
++    public function updateStatus(Request $request, Centre $centre)
++    {
++        $data = $request->validate(['status' => ['required', Rule::in(Centre::STATUSES)], 'reason' => 'nullable|string|max:300']);
++        $old = $centre->status;
++        $centre->update(['status' => $data['status']]);
++        AuditLog::record('centre.status_changed', $centre, ['from' => $old, 'to' => $data['status'], 'reason' => $data['reason'] ?? null]);
++
++        return back()->with('success', 'Status changed to '.$data['status'].'.');
++    }
++
++    public function renew(Request $request, Centre $centre, LicenceFeeService $fees)
++    {
++        $data = $request->validate(['licence_package_id' => 'required|exists:licence_packages,id']);
++        $package = LicencePackage::findOrFail($data['licence_package_id']);
++        $start = $centre->licence_end && $centre->licence_end->isFuture() ? $centre->licence_end->copy()->addDay() : today();
++        $fee = $fees->issue($centre, $package, "Licence renewal: {$package->name} package, from {$start->format('j M Y')}");
++        $centre->update([
++            'licence_package_id' => $package->id,
++            'licence_end' => $start->copy()->addMonths($package->duration_months)->subDay(),
++            'licence_start' => $centre->licence_start ?? $start,
++        ]);
++        AuditLog::record('centre.renewed', $centre, ['package' => $package->name, 'fee' => $fee->reference, 'licence_end' => $centre->licence_end->toDateString()]);
++
++        return back()->with('success', "Licence extended to {$centre->licence_end->format('j M Y')}. Fee {$fee->reference} issued.");
++    }
++
++    public function issueFee(Request $request, Centre $centre, LicenceFeeService $fees)
++    {
++        $data = $request->validate(['licence_package_id' => 'required|exists:licence_packages,id', 'due_date' => 'required|date']);
++        $fees->issue($centre, LicencePackage::findOrFail($data['licence_package_id']), null, $data['due_date']);
++
++        return back()->with('success', 'Licence fee issued.');
++    }
++
++    public function markFeePaid(Request $request, LicenceFee $fee, LicenceFeeService $fees)
++    {
++        $data = $request->validate(['payment_reference' => 'required|string|max:120']);
++        $fees->markPaid($fee, 'manual', $data['payment_reference']);
++
++        return back()->with('success', "{$fee->reference} marked as paid.");
++    }
++
++    public function cancelFee(LicenceFee $fee, LicenceFeeService $fees)
++    {
++        $fees->cancel($fee);
++
++        return back()->with('success', "{$fee->reference} cancelled.");
++    }
++
++    public function resetOwnerPassword(Centre $centre, StaffAccountService $staff)
++    {
++        abort_unless($centre->owner, 404);
++        $temp = $staff->resetPassword($centre->owner);
++
++        return back()->with('tempPassword', ['email' => $centre->owner->email, 'password' => $temp]);
++    }
++
++    // ------------------------------------------------------------------ helpers
++
++    private function formData(?Centre $centre): array
++    {
++        return [
++            'centre' => $centre ? [
++                ...$centre->only(['id', 'code', 'name', 'company_name', 'ssm_number', 'email', 'phone', 'address', 'city', 'state', 'owner_id', 'licence_package_id', 'royalty_hq_percent', 'bank_name', 'bank_account_name', 'notes']),
++                'licence_start' => $centre->licence_start?->toDateString(),
++                'licence_end' => $centre->licence_end?->toDateString(),
++                'bank_account_masked' => $this->mask($centre->bank_account_number),
++            ] : null,
++            'packages' => LicencePackage::where('is_active', true)->orderBy('fee_cents')->get(['id', 'name', 'fee_cents', 'duration_months']),
++            'owners' => User::where('role', User::LICENSEE)->orderBy('name')->get(['id', 'name', 'email']),
++            'states' => ['Johor', 'Kedah', 'Kelantan', 'Melaka', 'Negeri Sembilan', 'Pahang', 'Perak', 'Perlis', 'Pulau Pinang', 'Sabah', 'Sarawak', 'Selangor', 'Terengganu', 'W.P. Kuala Lumpur', 'W.P. Labuan', 'W.P. Putrajaya'],
++        ];
++    }
++
++    private function validated(Request $request, ?Centre $centre): array
++    {
++        return $request->validate([
++            'name' => 'required|string|max:120',
++            'company_name' => 'nullable|string|max:150',
++            'ssm_number' => 'nullable|string|max:40',
++            'email' => 'nullable|email|max:150',
++            'phone' => 'nullable|string|max:30',
++            'address' => 'nullable|string|max:500',
++            'city' => 'nullable|string|max:80',
++            'state' => 'nullable|string|max:40',
++            'licence_package_id' => 'nullable|exists:licence_packages,id',
++            'licence_start' => 'nullable|date',
++            'licence_end' => 'nullable|date|after_or_equal:licence_start',
++            'royalty_hq_percent' => 'required|integer|min:0|max:100',
++            'bank_name' => 'nullable|string|max:80',
++            'bank_account_name' => 'nullable|string|max:120',
++            'bank_account_number' => 'nullable|string|max:40',
++            'notes' => 'nullable|string|max:2000',
++            'owner_mode' => $centre ? 'nullable' : 'required|in:existing,new,none',
++            'owner_id' => ['nullable', Rule::exists('users', 'id')->where('role', User::LICENSEE)],
++            'owner_name' => 'required_if:owner_mode,new|nullable|string|max:120',
++            'owner_email' => 'required_if:owner_mode,new|nullable|email|max:150|unique:users,email',
++            'owner_phone' => 'nullable|string|max:30',
++            'issue_fee' => 'boolean',
++        ]);
++    }
++
++    private function centreFields(array $data): array
++    {
++        return collect($data)->only(['name', 'company_name', 'ssm_number', 'email', 'phone', 'address', 'city', 'state', 'licence_package_id', 'licence_start', 'licence_end', 'royalty_hq_percent', 'bank_name', 'bank_account_name', 'bank_account_number', 'notes'])->all();
++    }
++
++    private function mask(?string $number): ?string
++    {
++        return $number ? str_repeat('•', max(0, strlen($number) - 4)).substr($number, -4) : null;
++    }
++}
+diff --git a/app/Http/Controllers/Admin/LicencePackageController.php b/app/Http/Controllers/Admin/LicencePackageController.php
+new file mode 100644
+index 0000000..d05672e
+--- /dev/null
++++ b/app/Http/Controllers/Admin/LicencePackageController.php
+@@ -0,0 +1,52 @@
++<?php
++
++namespace App\Http\Controllers\Admin;
++
++use App\Http\Controllers\Controller;
++use App\Models\AuditLog;
++use App\Models\LicencePackage;
++use Illuminate\Http\Request;
++use Inertia\Inertia;
++
++/** FR-005 (licensee side): RM9,000 / RM15,000 packages, editable by HQ. */
++class LicencePackageController extends Controller
++{
++    public function index()
++    {
++        return Inertia::render('Admin/LicencePackages', [
++            'packages' => LicencePackage::withCount('centres')->orderBy('fee_cents')->get(),
++        ]);
++    }
++
++    public function store(Request $request)
++    {
++        $package = LicencePackage::create($this->data($request));
++        AuditLog::record('licence_package.created', $package, ['name' => $package->name]);
++
++        return back()->with('success', 'Package added.');
++    }
++
++    public function update(Request $request, LicencePackage $package)
++    {
++        $package->update($this->data($request));
++        AuditLog::record('licence_package.updated', $package, $package->getChanges());
++
++        return back()->with('success', "{$package->name} saved.");
++    }
++
++    private function data(Request $request): array
++    {
++        $d = $request->validate([
++            'name' => 'required|string|max:80',
++            'fee' => 'required|numeric|min:0|max:1000000',
++            'duration_months' => 'required|integer|min:1|max:120',
++            'max_students' => 'nullable|integer|min:1|max:100000',
++            'description' => 'nullable|string|max:500',
++            'features' => 'array',
++            'features.*' => 'string|max:150',
++            'is_active' => 'boolean',
++        ]);
++
++        return [...collect($d)->except('fee')->all(), 'fee_cents' => (int) round($d['fee'] * 100)];
++    }
++}
+diff --git a/app/Http/Controllers/AuthController.php b/app/Http/Controllers/AuthController.php
+index d1fb8f6..d833e66 100644
+--- a/app/Http/Controllers/AuthController.php
++++ b/app/Http/Controllers/AuthController.php
+@@ -20,12 +20,22 @@ public function showLogin(Request $request)
+     public function login(Request $request)
+     {
+         $data = $request->validate(['email' => 'required|email', 'password' => 'required', 'remember' => 'boolean']);
+-        if (! Auth::attempt(['email' => $data['email'], 'password' => $data['password']], $data['remember'] ?? false)) {
++        if (! Auth::attempt(['email' => strtolower($data['email']), 'password' => $data['password']], $data['remember'] ?? false)) {
+             return back()->withErrors(['email' => 'That email and password don\'t match.']);
+         }
++        $user = Auth::user();
++        if (! $user->is_active) {
++            Auth::logout();
++
++            return back()->withErrors(['email' => 'This account has been disabled. Please contact your centre or Money Smart Kids HQ.']);
++        }
+         $request->session()->regenerate();
++        $user->forceFill(['last_login_at' => now()])->save();
++        \App\Models\AuditLog::record('auth.login', $user);
+ 
+-        return Auth::user()->isAdmin() ? redirect()->route('admin.dashboard') : redirect()->intended(route('parent.dashboard'));
++        return $user->role === \App\Models\User::PARENT
++            ? redirect()->intended(route('parent.dashboard'))
++            : redirect()->route($user->homeRoute());
+     }
+ 
+     public function kidLogin(Request $request)
+diff --git a/app/Http/Controllers/Centre/DashboardController.php b/app/Http/Controllers/Centre/DashboardController.php
+new file mode 100644
+index 0000000..f0c04e6
+--- /dev/null
++++ b/app/Http/Controllers/Centre/DashboardController.php
+@@ -0,0 +1,41 @@
++<?php
++
++namespace App\Http\Controllers\Centre;
++
++use App\Http\Controllers\Controller;
++use App\Models\Centre;
++use App\Models\LicenceFee;
++use App\Services\LicenceFeeService;
++use Illuminate\Http\Request;
++use Inertia\Inertia;
++
++/** FR-001 (licensee side): view centre, licence period, status, package, royalty split; pay licence fees. */
++class DashboardController extends Controller
++{
++    public function index(Request $request)
++    {
++        $centres = $request->user()->ownedCentres()->with(['package', 'owner'])->orderBy('name')->get();
++        $centre = $centres->firstWhere('id', $request->integer('centre')) ?? $centres->first();
++
++        return Inertia::render('Centre/Dashboard', [
++            'centres' => $centres->map->only(['id', 'code', 'name']),
++            'centre' => $centre ? [
++                ...$centre->summary(),
++                'company_name' => $centre->company_name,
++                'ssm_number' => $centre->ssm_number,
++                'address' => $centre->address,
++                'package_detail' => $centre->package?->only(['name', 'duration_months', 'max_students', 'description', 'features']),
++            ] : null,
++            'fees' => $centre ? $centre->licenceFees()->latest()->get()->map->toUi() : [],
++            'cohorts' => $centre ? $centre->cohorts()->withCount('teachers')->orderByDesc('intake_month')->limit(6)->get()
++                ->map(fn ($c) => ['id' => $c->id, 'name' => $c->name, 'status' => $c->status, 'teachers_count' => $c->teachers_count]) : [],
++        ]);
++    }
++
++    public function pay(Request $request, LicenceFee $fee, LicenceFeeService $fees)
++    {
++        abort_unless($fee->centre->owner_id === $request->user()->id, 404);
++
++        return Inertia::location($fees->checkout($fee, $request->user()));
++    }
++}
+diff --git a/app/Http/Controllers/Manage/CohortController.php b/app/Http/Controllers/Manage/CohortController.php
+new file mode 100644
+index 0000000..d390e97
+--- /dev/null
++++ b/app/Http/Controllers/Manage/CohortController.php
+@@ -0,0 +1,128 @@
++<?php
++
++namespace App\Http\Controllers\Manage;
++
++use App\Http\Controllers\Controller;
++use App\Models\AuditLog;
++use App\Models\Centre;
++use App\Models\Cohort;
++use App\Models\LearningModule;
++use App\Models\User;
++use Illuminate\Http\Request;
++use Illuminate\Support\Carbon;
++use Illuminate\Validation\Rule;
++use Inertia\Inertia;
++
++/** Cohorts: one per centre, intake month and age group (rolling monthly intake). */
++class CohortController extends Controller
++{
++    private function own(Request $request, Cohort $cohort): Cohort
++    {
++        abort_unless($request->user()->canManageCentre($cohort->centre_id), 404);
++
++        return $cohort;
++    }
++
++    public function index(Request $request)
++    {
++        $ids = $request->user()->manageableCentreIds();
++        $centreId = $request->integer('centre') ?: null;
++        $cohorts = Cohort::with(['centre:id,code,name', 'teachers:id,name'])
++            ->when($ids !== null, fn ($q) => $q->whereIn('centre_id', $ids))
++            ->when($centreId, fn ($q) => $q->where('centre_id', $centreId))
++            ->orderByDesc('intake_month')->orderBy('age_group')->get();
++        $centres = Centre::when($ids !== null, fn ($q) => $q->whereIn('id', $ids))->orderBy('name')->get(['id', 'code', 'name']);
++
++        return Inertia::render('Manage/Cohorts', [
++            'cohorts' => $cohorts->map(fn (Cohort $c) => [
++                'id' => $c->id, 'name' => $c->name, 'status' => $c->status, 'age_group' => $c->age_group, 'capacity' => $c->capacity, 'notes' => $c->notes,
++                'intake_month' => $c->intake_month->format('Y-m'),
++                'centre' => $c->centre->only(['id', 'code', 'name']),
++                'teachers' => $c->teachers->map(fn ($t) => ['id' => $t->id, 'name' => $t->name, 'role' => $t->pivot->role]),
++            ]),
++            'centres' => $centres,
++            'teachers' => User::where('role', User::TEACHER)->where('is_active', true)->whereIn('centre_id', $centres->pluck('id'))->orderBy('name')->get(['id', 'name', 'centre_id']),
++            'tiers' => LearningModule::TIERS,
++            'filterCentre' => $centreId,
++        ]);
++    }
++
++    public function store(Request $request)
++    {
++        $data = $this->validated($request);
++        abort_unless($request->user()->canManageCentre((int) $data['centre_id']), 403);
++        $centre = Centre::findOrFail($data['centre_id']);
++        $month = Carbon::parse($data['intake_month'].'-01')->startOfMonth();
++        if (Cohort::where('centre_id', $centre->id)->whereDate('intake_month', $month)->where('age_group', $data['age_group'])->exists()) {
++            return back()->withErrors(['intake_month' => 'This centre already has a cohort for that month and age group.']);
++        }
++        $cohort = $centre->cohorts()->create([
++            'name' => ($data['name'] ?? null) ?: Cohort::defaultName($centre, $month->toDateString(), $data['age_group']),
++            'intake_month' => $month,
++            'age_group' => $data['age_group'],
++            'capacity' => $data['capacity'] ?? null,
++            'status' => $data['status'],
++            'notes' => $data['notes'] ?? null,
++        ]);
++        $this->syncTeachers($cohort, $data);
++        AuditLog::record('cohort.created', $cohort, ['centre' => $centre->code, 'name' => $cohort->name]);
++
++        return back()->with('success', "Cohort \"{$cohort->name}\" created.");
++    }
++
++    public function update(Request $request, Cohort $cohort)
++    {
++        $this->own($request, $cohort);
++        $data = $this->validated($request, $cohort);
++        $month = Carbon::parse($data['intake_month'].'-01')->startOfMonth();
++        $clash = Cohort::where('centre_id', $cohort->centre_id)->whereDate('intake_month', $month)->where('age_group', $data['age_group'])->whereKeyNot($cohort->id)->exists();
++        if ($clash) {
++            return back()->withErrors(['intake_month' => 'This centre already has a cohort for that month and age group.']);
++        }
++        $cohort->fill([
++            'name' => ($data['name'] ?? null) ?: Cohort::defaultName($cohort->centre, $month->toDateString(), $data['age_group']),
++            'intake_month' => $month, 'age_group' => $data['age_group'], 'capacity' => $data['capacity'] ?? null,
++            'status' => $data['status'], 'notes' => $data['notes'] ?? null,
++        ]);
++        $changes = collect($cohort->getDirty())->except('updated_at')->all();
++        $cohort->save();
++        $this->syncTeachers($cohort, $data);
++        AuditLog::record('cohort.updated', $cohort, $changes);
++
++        return back()->with('success', 'Cohort saved.');
++    }
++
++    public function destroy(Request $request, Cohort $cohort)
++    {
++        $this->own($request, $cohort);
++        AuditLog::record('cohort.deleted', $cohort, ['name' => $cohort->name]);
++        $cohort->delete();
++
++        return back()->with('success', 'Cohort deleted.');
++    }
++
++    private function validated(Request $request, ?Cohort $cohort = null): array
++    {
++        return $request->validate([
++            'centre_id' => $cohort ? 'nullable' : ['required', 'integer', Rule::exists('centres', 'id')],
++            'name' => 'nullable|string|max:120',
++            'intake_month' => 'required|date_format:Y-m',
++            'age_group' => ['required', Rule::in(array_keys(LearningModule::TIERS))],
++            'capacity' => 'nullable|integer|min:1|max:500',
++            'status' => ['required', Rule::in(Cohort::STATUSES)],
++            'notes' => 'nullable|string|max:1000',
++            'teacher_ids' => 'array',
++            'teacher_ids.*' => 'integer',
++            'lead_teacher_id' => 'nullable|integer',
++        ]);
++    }
++
++    /** Only active teachers of the same centre can be attached. */
++    private function syncTeachers(Cohort $cohort, array $data): void
++    {
++        $allowed = User::where('role', User::TEACHER)->where('centre_id', $cohort->centre_id)->pluck('id')->all();
++        $ids = array_values(array_intersect(array_map('intval', $data['teacher_ids'] ?? []), $allowed));
++        $lead = (int) ($data['lead_teacher_id'] ?? 0);
++        $cohort->teachers()->sync(collect($ids)->mapWithKeys(fn ($id) => [$id => ['role' => $id === $lead ? 'lead' : 'assistant']])->all());
++    }
++}
+diff --git a/app/Http/Controllers/Manage/TeacherController.php b/app/Http/Controllers/Manage/TeacherController.php
+new file mode 100644
+index 0000000..f9f47cb
+--- /dev/null
++++ b/app/Http/Controllers/Manage/TeacherController.php
+@@ -0,0 +1,133 @@
++<?php
++
++namespace App\Http\Controllers\Manage;
++
++use App\Http\Controllers\Controller;
++use App\Models\AuditLog;
++use App\Models\Centre;
++use App\Models\Cohort;
++use App\Models\LearningModule;
++use App\Models\User;
++use App\Services\StaffAccountService;
++use Illuminate\Http\Request;
++use Illuminate\Validation\Rule;
++use Inertia\Inertia;
++
++/** FR-002: HQ and licensees add, edit, disable teachers and assign them to cohorts and learning content. */
++class TeacherController extends Controller
++{
++    private function scope(Request $request)
++    {
++        $ids = $request->user()->manageableCentreIds();
++        $q = User::where('role', User::TEACHER);
++
++        return $ids === null ? $q : $q->whereIn('centre_id', $ids);
++    }
++
++    private function own(Request $request, User $teacher): User
++    {
++        abort_unless($teacher->role === User::TEACHER && $request->user()->canManageCentre($teacher->centre_id), 404);
++
++        return $teacher;
++    }
++
++    private function centres(Request $request)
++    {
++        $ids = $request->user()->manageableCentreIds();
++
++        return Centre::when($ids !== null, fn ($q) => $q->whereIn('id', $ids))->orderBy('name')->get(['id', 'code', 'name']);
++    }
++
++    public function index(Request $request)
++    {
++        $centreId = $request->integer('centre') ?: null;
++        $teachers = $this->scope($request)->with(['centre:id,code,name', 'cohorts:id,name,centre_id', 'teachingModules:id,number,title'])
++            ->when($centreId, fn ($q) => $q->where('centre_id', $centreId))
++            ->orderByDesc('is_active')->orderBy('name')->get();
++        $centreIds = $this->centres($request)->pluck('id');
++
++        return Inertia::render('Manage/Teachers', [
++            'teachers' => $teachers->map(fn (User $t) => [
++                'id' => $t->id, 'name' => $t->name, 'email' => $t->email, 'phone' => $t->phone, 'is_active' => $t->is_active,
++                'last_login_at' => $t->last_login_at?->toIso8601String(),
++                'centre' => $t->centre?->only(['id', 'code', 'name']),
++                'cohort_ids' => $t->cohorts->pluck('id'),
++                'module_ids' => $t->teachingModules->pluck('id'),
++            ]),
++            'centres' => $this->centres($request),
++            'cohorts' => Cohort::whereIn('centre_id', $centreIds)->orderByDesc('intake_month')->get(['id', 'name', 'centre_id', 'status']),
++            'modules' => LearningModule::orderBy('number')->get(['id', 'number', 'title', 'emoji']),
++            'filterCentre' => $centreId,
++        ]);
++    }
++
++    public function store(Request $request, StaffAccountService $staff)
++    {
++        $data = $request->validate([
++            'name' => 'required|string|max:120',
++            'email' => 'required|email|max:150|unique:users,email',
++            'phone' => 'nullable|string|max:30',
++            'centre_id' => ['required', 'integer', Rule::exists('centres', 'id')],
++        ]);
++        abort_unless($request->user()->canManageCentre((int) $data['centre_id']), 403);
++        [$teacher, $temp] = $staff->create(User::TEACHER, $data['name'], $data['email'], $data['phone'] ?? null, (int) $data['centre_id']);
++
++        return back()->with('success', "{$teacher->name} added as a teacher.")
++            ->with('tempPassword', ['email' => $teacher->email, 'password' => $temp]);
++    }
++
++    public function update(Request $request, User $teacher)
++    {
++        $this->own($request, $teacher);
++        $data = $request->validate([
++            'name' => 'required|string|max:120',
++            'email' => ['required', 'email', 'max:150', Rule::unique('users', 'email')->ignore($teacher->id)],
++            'phone' => 'nullable|string|max:30',
++            'centre_id' => ['required', 'integer', Rule::exists('centres', 'id')],
++        ]);
++        abort_unless($request->user()->canManageCentre((int) $data['centre_id']), 403);
++        $data['email'] = strtolower($data['email']);
++        if ((int) $data['centre_id'] !== $teacher->centre_id) {
++            $teacher->cohorts()->detach();   // cohorts belong to the old centre
++        }
++        $teacher->fill($data);
++        $changes = $teacher->getDirty();
++        $teacher->save();
++        AuditLog::record('teacher.updated', $teacher, $changes);
++
++        return back()->with('success', 'Teacher saved.');
++    }
++
++    public function toggle(Request $request, User $teacher)
++    {
++        $this->own($request, $teacher);
++        $teacher->update(['is_active' => ! $teacher->is_active]);
++        AuditLog::record($teacher->is_active ? 'teacher.enabled' : 'teacher.disabled', $teacher);
++
++        return back()->with('success', $teacher->is_active ? "{$teacher->name} can log in again." : "{$teacher->name} is disabled and can no longer log in.");
++    }
++
++    public function resetPassword(Request $request, User $teacher, StaffAccountService $staff)
++    {
++        $this->own($request, $teacher);
++
++        return back()->with('tempPassword', ['email' => $teacher->email, 'password' => $staff->resetPassword($teacher)]);
++    }
++
++    /** Assign to cohorts (same centre only) and to learning modules. */
++    public function assign(Request $request, User $teacher)
++    {
++        $this->own($request, $teacher);
++        $data = $request->validate([
++            'cohort_ids' => 'array',
++            'cohort_ids.*' => ['integer', Rule::exists('cohorts', 'id')->where('centre_id', $teacher->centre_id)],
++            'module_ids' => 'array',
++            'module_ids.*' => 'integer|exists:learning_modules,id',
++        ]);
++        $teacher->cohorts()->sync($data['cohort_ids'] ?? []);
++        $teacher->teachingModules()->sync($data['module_ids'] ?? []);
++        AuditLog::record('teacher.assigned', $teacher, ['cohorts' => $data['cohort_ids'] ?? [], 'modules' => $data['module_ids'] ?? []]);
++
++        return back()->with('success', "{$teacher->name}'s assignments saved.");
++    }
++}
+diff --git a/app/Http/Controllers/PaymentController.php b/app/Http/Controllers/PaymentController.php
+index 0c7858e..be131e3 100644
+--- a/app/Http/Controllers/PaymentController.php
++++ b/app/Http/Controllers/PaymentController.php
+@@ -3,31 +3,36 @@
+ namespace App\Http\Controllers;
+ 
+ use App\Models\Payment;
+-use App\Models\Plan;
+-use App\Services\SubscriptionService;
++use App\Services\PaymentService;
+ use Illuminate\Http\Request;
+ use Inertia\Inertia;
+ 
+ class PaymentController extends Controller
+ {
+     /** Fake FPX page used only when PAYMENT_GATEWAY=simulated. */
+-    public function simulated(Request $request, Payment $payment, Plan $plan)
++    public function simulated(Request $request, Payment $payment)
+     {
+         abort_unless($payment->user_id === $request->user()->id && config('services.payment_gateway') === 'simulated', 403);
+ 
+-        return Inertia::render('Parent/SimulatedPayment', ['payment' => $payment, 'plan' => $plan]);
++        return Inertia::render('Parent/SimulatedPayment', [
++            'payment' => ['id' => $payment->id, 'amount_cents' => $payment->amount_cents, 'description' => $payment->description, 'status' => $payment->status],
++            'cancelUrl' => route($request->user()->homeRoute()),
++        ]);
+     }
+ 
+-    public function simulatedConfirm(Request $request, Payment $payment, Plan $plan, SubscriptionService $subs)
++    public function simulatedConfirm(Request $request, Payment $payment, PaymentService $payments)
+     {
+         abort_unless($payment->user_id === $request->user()->id && config('services.payment_gateway') === 'simulated', 403);
+-        $subs->markPaid($payment, $plan, 'SIM-'.strtoupper(bin2hex(random_bytes(4))));
++        $payments->complete($payment, 'SIM-'.strtoupper(bin2hex(random_bytes(4))));
+ 
+-        return redirect()->route('parent.dashboard')->with('success', "You're subscribed to {$plan->name}! 🎉")->with('celebrate', true);
++        $user = $request->user();
++        $message = $payment->payable_type ? 'Payment received. Thank you!' : "You're subscribed! 🎉";
++
++        return redirect()->route($user->homeRoute())->with('success', $message)->with('celebrate', true);
+     }
+ 
+-    /** Billplz server-to-server callback. */
+-    public function billplzCallback(Request $request, SubscriptionService $subs)
++    /** Billplz server-to-server callback. Repeated callbacks for the same bill are ignored. */
++    public function billplzCallback(Request $request, PaymentService $payments)
+     {
+         $data = $request->all();
+         $signature = $data['x_signature'] ?? '';
+@@ -38,8 +43,7 @@ public function billplzCallback(Request $request, SubscriptionService $subs)
+ 
+         if (($data['paid'] ?? '') === 'true') {
+             $payment = Payment::where('gateway', 'billplz')->where('gateway_reference', $data['id'] ?? '')->firstOrFail();
+-            $plan = Plan::findOrFail($payment->plan_id);
+-            $subs->markPaid($payment, $plan, $data['id']);
++            $payments->complete($payment, $data['id']);
+         }
+ 
+         return response('OK');
+diff --git a/app/Http/Controllers/Teacher/DashboardController.php b/app/Http/Controllers/Teacher/DashboardController.php
+new file mode 100644
+index 0000000..b78f5f0
+--- /dev/null
++++ b/app/Http/Controllers/Teacher/DashboardController.php
+@@ -0,0 +1,24 @@
++<?php
++
++namespace App\Http\Controllers\Teacher;
++
++use App\Http\Controllers\Controller;
++use Illuminate\Http\Request;
++use Inertia\Inertia;
++
++/** A teacher's home: their centre, cohorts and assigned learning modules. Fuller tools come in later modules. */
++class DashboardController extends Controller
++{
++    public function index(Request $request)
++    {
++        $user = $request->user()->load(['centre', 'cohorts', 'teachingModules']);
++
++        return Inertia::render('Teacher/Dashboard', [
++            'centre' => $user->centre?->only(['code', 'name', 'city', 'state']),
++            'cohorts' => $user->cohorts->sortByDesc('intake_month')->values()->map(fn ($c) => [
++                'id' => $c->id, 'name' => $c->name, 'status' => $c->status, 'role' => $c->pivot->role, 'capacity' => $c->capacity,
++            ]),
++            'modules' => $user->teachingModules->sortBy('number')->values()->map->only(['id', 'number', 'title', 'emoji', 'summary']),
++        ]);
++    }
++}
+diff --git a/app/Http/Middleware/EnsureAccountReady.php b/app/Http/Middleware/EnsureAccountReady.php
+new file mode 100644
+index 0000000..8426108
+--- /dev/null
++++ b/app/Http/Middleware/EnsureAccountReady.php
+@@ -0,0 +1,34 @@
++<?php
++
++namespace App\Http\Middleware;
++
++use Closure;
++use Illuminate\Http\Request;
++use Illuminate\Support\Facades\Auth;
++
++/**
++ * Signs out disabled accounts, and sends staff with a temporary password to
++ * the change-password page before anything else.
++ */
++class EnsureAccountReady
++{
++    public function handle(Request $request, Closure $next)
++    {
++        $user = $request->user();
++        if (! $user) {
++            return $next($request);
++        }
++        if (! $user->is_active) {
++            Auth::logout();
++            $request->session()->invalidate();
++            $request->session()->regenerateToken();
++
++            return redirect()->route('login')->withErrors(['email' => 'This account has been disabled. Please contact your centre or Money Smart Kids HQ.']);
++        }
++        if ($user->must_change_password && ! $request->routeIs('account.password', 'account.password.update', 'logout')) {
++            return redirect()->route('account.password');
++        }
++
++        return $next($request);
++    }
++}
+diff --git a/app/Http/Middleware/EnsureRole.php b/app/Http/Middleware/EnsureRole.php
+index c945a24..61ba59d 100644
+--- a/app/Http/Middleware/EnsureRole.php
++++ b/app/Http/Middleware/EnsureRole.php
+@@ -5,12 +5,14 @@
+ use Closure;
+ use Illuminate\Http\Request;
+ 
++/** Usage: ->middleware('role:admin') or 'role:admin,licensee'. */
+ class EnsureRole
+ {
+-    public function handle(Request $request, Closure $next, string $role)
++    public function handle(Request $request, Closure $next, string ...$roles)
+     {
+-        if (! $request->user() || $request->user()->role !== $role) {
+-            return $request->user()?->isAdmin() ? redirect()->route('admin.dashboard') : redirect()->route('parent.dashboard');
++        $user = $request->user();
++        if (! $user || ! in_array($user->role, $roles, true)) {
++            return $user ? redirect()->route($user->homeRoute()) : redirect()->route('login');
+         }
+ 
+         return $next($request);
+diff --git a/app/Http/Middleware/HandleInertiaRequests.php b/app/Http/Middleware/HandleInertiaRequests.php
+index 60420dc..2bcad89 100644
+--- a/app/Http/Middleware/HandleInertiaRequests.php
++++ b/app/Http/Middleware/HandleInertiaRequests.php
+@@ -17,13 +17,14 @@ public function share(Request $request): array
+ 
+         return array_merge(parent::share($request), [
+             'auth' => [
+-                'user' => $user ? ['id' => $user->id, 'name' => $user->name, 'email' => $user->email, 'role' => $user->role] : null,
++                'user' => $user ? ['id' => $user->id, 'name' => $user->name, 'email' => $user->email, 'role' => $user->role, 'role_label' => \App\Models\User::ROLE_LABELS[$user->role] ?? $user->role] : null,
+             ],
+             'kid' => fn () => $childId ? Child::find($childId)?->summary() : null,
+             'flash' => [
+                 'success' => fn () => $request->session()->get('success'),
+                 'celebrate' => fn () => $request->session()->get('celebrate'),
+                 'quizResult' => fn () => $request->session()->get('quizResult'),
++                'tempPassword' => fn () => $request->session()->get('tempPassword'),
+             ],
+         ]);
+     }
+diff --git a/app/Models/AuditLog.php b/app/Models/AuditLog.php
+new file mode 100644
+index 0000000..dbe23dd
+--- /dev/null
++++ b/app/Models/AuditLog.php
+@@ -0,0 +1,34 @@
++<?php
++
++namespace App\Models;
++
++use Illuminate\Database\Eloquent\Model;
++use Illuminate\Database\Eloquent\Relations\BelongsTo;
++
++class AuditLog extends Model
++{
++    public $timestamps = false;
++
++    protected $guarded = [];
++
++    protected $casts = ['changes' => 'array', 'created_at' => 'datetime'];
++
++    /** Record who did what. Never store passwords or full bank numbers in $changes. */
++    public static function record(string $action, ?Model $subject = null, array $changes = []): void
++    {
++        static::create([
++            'user_id' => auth()->id(),
++            'action' => $action,
++            'subject_type' => $subject?->getMorphClass(),
++            'subject_id' => $subject?->getKey(),
++            'changes' => $changes ?: null,
++            'ip_address' => request()?->ip(),
++            'created_at' => now(),
++        ]);
++    }
++
++    public function user(): BelongsTo
++    {
++        return $this->belongsTo(User::class);
++    }
++}
+diff --git a/app/Models/Centre.php b/app/Models/Centre.php
+new file mode 100644
+index 0000000..6a56c2e
+--- /dev/null
++++ b/app/Models/Centre.php
+@@ -0,0 +1,108 @@
++<?php
++
++namespace App\Models;
++
++use Illuminate\Database\Eloquent\Model;
++use Illuminate\Database\Eloquent\Relations\BelongsTo;
++use Illuminate\Database\Eloquent\Relations\HasMany;
++
++class Centre extends Model
++{
++    protected $guarded = [];
++
++    protected $casts = [
++        'licence_start' => 'date',
++        'licence_end' => 'date',
++        'bank_account_number' => 'encrypted',
++    ];
++
++    public const STATUSES = ['pending', 'active', 'suspended', 'terminated'];
++
++    /** Days before licence end when owners and HQ see a renewal warning. */
++    public const EXPIRY_WARNING_DAYS = 60;
++
++    public static function nextCode(): string
++    {
++        $last = static::max('id') ?? 0;
++        do {
++            $code = 'MSK-'.str_pad((string) ++$last, 4, '0', STR_PAD_LEFT);
++        } while (static::where('code', $code)->exists());
++
++        return $code;
++    }
++
++    public function owner(): BelongsTo
++    {
++        return $this->belongsTo(User::class, 'owner_id');
++    }
++
++    public function package(): BelongsTo
++    {
++        return $this->belongsTo(LicencePackage::class, 'licence_package_id');
++    }
++
++    public function teachers(): HasMany
++    {
++        return $this->hasMany(User::class)->where('role', User::TEACHER);
++    }
++
++    public function cohorts(): HasMany
++    {
++        return $this->hasMany(Cohort::class);
++    }
++
++    public function licenceFees(): HasMany
++    {
++        return $this->hasMany(LicenceFee::class);
++    }
++
++    /** Stored status, except an active centre past its licence end date is "expired". */
++    public function effectiveStatus(): string
++    {
++        if ($this->status === 'active' && $this->licence_end && $this->licence_end->endOfDay()->isPast()) {
++            return 'expired';
++        }
++
++        return $this->status;
++    }
++
++    public function daysToExpiry(): ?int
++    {
++        return $this->licence_end ? (int) now()->startOfDay()->diffInDays($this->licence_end, false) : null;
++    }
++
++    public function expiryWarning(): bool
++    {
++        $days = $this->daysToExpiry();
++
++        return $this->effectiveStatus() === 'active' && $days !== null && $days <= self::EXPIRY_WARNING_DAYS;
++    }
++
++    public function outstandingCents(): int
++    {
++        return (int) $this->licenceFees()->where('status', 'unpaid')->sum('amount_cents');
++    }
++
++    public function summary(): array
++    {
++        return [
++            'id' => $this->id,
++            'code' => $this->code,
++            'name' => $this->name,
++            'city' => $this->city,
++            'state' => $this->state,
++            'status' => $this->effectiveStatus(),
++            'licence_start' => $this->licence_start?->toDateString(),
++            'licence_end' => $this->licence_end?->toDateString(),
++            'days_to_expiry' => $this->daysToExpiry(),
++            'expiry_warning' => $this->expiryWarning(),
++            'royalty_hq_percent' => $this->royalty_hq_percent,
++            'royalty_centre_percent' => 100 - $this->royalty_hq_percent,
++            'package' => $this->package ? ['id' => $this->package->id, 'name' => $this->package->name, 'fee' => $this->package->fee_cents / 100] : null,
++            'owner' => $this->owner ? ['id' => $this->owner->id, 'name' => $this->owner->name, 'email' => $this->owner->email, 'phone' => $this->owner->phone] : null,
++            'outstanding' => $this->outstandingCents() / 100,
++            'teachers_count' => $this->teachers()->count(),
++            'cohorts_count' => $this->cohorts()->count(),
++        ];
++    }
++}
+diff --git a/app/Models/Cohort.php b/app/Models/Cohort.php
+new file mode 100644
+index 0000000..a68e3f2
+--- /dev/null
++++ b/app/Models/Cohort.php
+@@ -0,0 +1,33 @@
++<?php
++
++namespace App\Models;
++
++use Illuminate\Database\Eloquent\Model;
++use Illuminate\Database\Eloquent\Relations\BelongsTo;
++use Illuminate\Database\Eloquent\Relations\BelongsToMany;
++
++class Cohort extends Model
++{
++    protected $guarded = [];
++
++    protected $casts = ['intake_month' => 'date'];
++
++    public const STATUSES = ['planned', 'active', 'completed'];
++
++    public function centre(): BelongsTo
++    {
++        return $this->belongsTo(Centre::class);
++    }
++
++    public function teachers(): BelongsToMany
++    {
++        return $this->belongsToMany(User::class, 'cohort_teacher')->withPivot('role');
++    }
++
++    public static function defaultName(Centre $centre, string $intakeMonth, string $ageGroup): string
++    {
++        $tier = LearningModule::TIERS[$ageGroup] ?? null;
++
++        return \Illuminate\Support\Carbon::parse($intakeMonth)->format('M Y').' · '.($tier ? "{$tier['name']} ({$tier['ages']})" : $ageGroup);
++    }
++}
+diff --git a/app/Models/LicenceFee.php b/app/Models/LicenceFee.php
+new file mode 100644
+index 0000000..7a4936b
+--- /dev/null
++++ b/app/Models/LicenceFee.php
+@@ -0,0 +1,54 @@
++<?php
++
++namespace App\Models;
++
++use Illuminate\Database\Eloquent\Model;
++use Illuminate\Database\Eloquent\Relations\BelongsTo;
++
++class LicenceFee extends Model
++{
++    protected $guarded = [];
++
++    protected $casts = ['due_date' => 'date', 'paid_at' => 'datetime'];
++
++    public static function nextReference(): string
++    {
++        $prefix = 'LF-'.now()->format('Ym').'-';
++        $n = static::where('reference', 'like', $prefix.'%')->count() + 1;
++        do {
++            $ref = $prefix.str_pad((string) $n++, 4, '0', STR_PAD_LEFT);
++        } while (static::where('reference', $ref)->exists());
++
++        return $ref;
++    }
++
++    public function centre(): BelongsTo
++    {
++        return $this->belongsTo(Centre::class);
++    }
++
++    public function package(): BelongsTo
++    {
++        return $this->belongsTo(LicencePackage::class, 'licence_package_id');
++    }
++
++    public function isOverdue(): bool
++    {
++        return $this->status === 'unpaid' && $this->due_date->endOfDay()->isPast();
++    }
++
++    public function toUi(): array
++    {
++        return [
++            'id' => $this->id,
++            'reference' => $this->reference,
++            'description' => $this->description,
++            'amount' => $this->amount_cents / 100,
++            'due_date' => $this->due_date->toDateString(),
++            'status' => $this->isOverdue() ? 'overdue' : $this->status,
++            'paid_at' => $this->paid_at?->toIso8601String(),
++            'paid_via' => $this->paid_via,
++            'payment_reference' => $this->payment_reference,
++        ];
++    }
++}
+diff --git a/app/Models/LicencePackage.php b/app/Models/LicencePackage.php
+new file mode 100644
+index 0000000..ab0535d
+--- /dev/null
++++ b/app/Models/LicencePackage.php
+@@ -0,0 +1,22 @@
++<?php
++
++namespace App\Models;
++
++use Illuminate\Database\Eloquent\Model;
++
++class LicencePackage extends Model
++{
++    protected $guarded = [];
++
++    protected $casts = ['features' => 'array', 'is_active' => 'boolean'];
++
++    public function centres(): \Illuminate\Database\Eloquent\Relations\HasMany
++    {
++        return $this->hasMany(Centre::class);
++    }
++
++    public function feeLabel(): string
++    {
++        return 'RM'.number_format($this->fee_cents / 100, 2);
++    }
++}
+diff --git a/app/Models/Payment.php b/app/Models/Payment.php
+index b47fd70..6060c50 100644
+--- a/app/Models/Payment.php
++++ b/app/Models/Payment.php
+@@ -9,4 +9,10 @@ class Payment extends Model
+     protected $guarded = [];
+ 
+     protected $casts = ['paid_at' => 'datetime'];
++
++    /** What this payment is for: a LicenceFee, or null for a parent subscription (plan_id). */
++    public function payable(): \Illuminate\Database\Eloquent\Relations\MorphTo
++    {
++        return $this->morphTo();
++    }
+ }
+diff --git a/app/Models/User.php b/app/Models/User.php
+index a5ea9b4..b729b09 100644
+--- a/app/Models/User.php
++++ b/app/Models/User.php
+@@ -12,13 +12,41 @@ class User extends Authenticatable
+ {
+     use HasFactory, Notifiable;
+ 
+-    protected $fillable = ['name', 'email', 'password', 'role', 'phone'];
++    protected $fillable = ['name', 'email', 'password', 'role', 'phone', 'centre_id', 'is_active', 'must_change_password', 'last_login_at'];
++
++    // Roles from the URS. Trainer, Finance Admin and Content Manager get their screens in later modules.
++    public const ADMIN = 'admin';            // Super Admin (HQ)
++    public const LICENSEE = 'licensee';      // Licensee Owner
++    public const TEACHER = 'teacher';
++    public const PARENT = 'parent';
++    public const TRAINER = 'trainer';
++    public const FINANCE = 'finance';
++    public const CONTENT = 'content';
++
++    public const ROLE_LABELS = [
++        self::ADMIN => 'Super Admin (HQ)',
++        self::LICENSEE => 'Licensee Owner',
++        self::TEACHER => 'Teacher',
++        self::PARENT => 'Parent',
++        self::TRAINER => 'Trainer',
++        self::FINANCE => 'Finance Admin',
++        self::CONTENT => 'Content Manager',
++    ];
+ 
+     protected $hidden = ['password', 'remember_token'];
+ 
++    /** Match the database defaults so new, unsaved-reloaded models behave the same. */
++    protected $attributes = ['is_active' => true, 'must_change_password' => false];
++
+     protected function casts(): array
+     {
+-        return ['email_verified_at' => 'datetime', 'password' => 'hashed'];
++        return [
++            'email_verified_at' => 'datetime',
++            'password' => 'hashed',
++            'is_active' => 'boolean',
++            'must_change_password' => 'boolean',
++            'last_login_at' => 'datetime',
++        ];
+     }
+ 
+     public function isAdmin(): bool
+@@ -26,6 +54,60 @@ public function isAdmin(): bool
+         return $this->role === 'admin';
+     }
+ 
++    /** Route name of this user's home page after login. */
++    public function homeRoute(): string
++    {
++        return match ($this->role) {
++            self::ADMIN => 'admin.dashboard',
++            self::LICENSEE => 'centre.dashboard',
++            self::TEACHER, self::TRAINER => 'teacher.dashboard',
++            default => 'parent.dashboard',
++        };
++    }
++
++    /** Centre a teacher belongs to (null for HQ staff). */
++    public function centre(): \Illuminate\Database\Eloquent\Relations\BelongsTo
++    {
++        return $this->belongsTo(Centre::class);
++    }
++
++    /** Centres a licensee owns. */
++    public function ownedCentres(): HasMany
++    {
++        return $this->hasMany(Centre::class, 'owner_id');
++    }
++
++    public function cohorts(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
++    {
++        return $this->belongsToMany(Cohort::class, 'cohort_teacher')->withPivot('role');
++    }
++
++    public function teachingModules(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
++    {
++        return $this->belongsToMany(LearningModule::class, 'learning_module_teacher');
++    }
++
++    /**
++     * Centres this user may manage: null means every centre (HQ), otherwise a list of ids.
++     *
++     * @return array<int>|null
++     */
++    public function manageableCentreIds(): ?array
++    {
++        return match ($this->role) {
++            self::ADMIN => null,
++            self::LICENSEE => $this->ownedCentres()->pluck('id')->all(),
++            default => [],
++        };
++    }
++
++    public function canManageCentre(?int $centreId): bool
++    {
++        $ids = $this->manageableCentreIds();
++
++        return $ids === null || ($centreId !== null && in_array($centreId, $ids, true));
++    }
++
+     public function children(): HasMany
+     {
+         return $this->hasMany(Child::class, 'parent_id');
+diff --git a/app/Services/LicenceFeeService.php b/app/Services/LicenceFeeService.php
+new file mode 100644
+index 0000000..c1b6770
+--- /dev/null
++++ b/app/Services/LicenceFeeService.php
+@@ -0,0 +1,88 @@
++<?php
++
++namespace App\Services;
++
++use App\Models\AuditLog;
++use App\Models\Centre;
++use App\Models\LicenceFee;
++use App\Models\LicencePackage;
++use App\Models\Payment;
++use App\Models\User;
++use App\Services\Payments\PaymentGateway;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Validation\ValidationException;
++
++class LicenceFeeService
++{
++    public function __construct(private PaymentGateway $gateway) {}
++
++    /** Issues the licence fee for a centre's package (FR-001: licensee fee and package). */
++    public function issue(Centre $centre, LicencePackage $package, ?string $description = null, ?string $dueDate = null): LicenceFee
++    {
++        $fee = $centre->licenceFees()->create([
++            'licence_package_id' => $package->id,
++            'reference' => LicenceFee::nextReference(),
++            'description' => $description ?? "Licence fee: {$package->name} package ({$package->duration_months} months)",
++            'amount_cents' => $package->fee_cents,
++            'due_date' => $dueDate ?? now()->addDays(14)->toDateString(),
++        ]);
++        AuditLog::record('licence_fee.issued', $fee, ['centre' => $centre->code, 'amount' => $fee->amount_cents / 100]);
++
++        return $fee;
++    }
++
++    /** Starts an online payment for an unpaid fee and returns the gateway URL. */
++    public function checkout(LicenceFee $fee, User $payer): string
++    {
++        if ($fee->status !== 'unpaid') {
++            throw ValidationException::withMessages(['fee' => 'This fee is not waiting for payment.']);
++        }
++        $payment = Payment::create([
++            'user_id' => $payer->id,
++            'payable_type' => $fee->getMorphClass(),
++            'payable_id' => $fee->id,
++            'description' => "{$fee->reference} · {$fee->description}",
++            'amount_cents' => $fee->amount_cents,
++            'gateway' => $this->gateway->name(),
++            'status' => 'pending',
++        ]);
++
++        return $this->gateway->startPayment($payment, $payer);
++    }
++
++    /**
++     * Marks a fee paid (online or a bank transfer recorded by HQ). A pending centre
++     * becomes active and gets its licence period, starting today if none was set.
++     */
++    public function markPaid(LicenceFee $fee, string $via, string $reference): void
++    {
++        DB::transaction(function () use ($fee, $via, $reference) {
++            $fee = LicenceFee::whereKey($fee->id)->lockForUpdate()->firstOrFail();
++            if ($fee->status !== 'unpaid') {
++                throw ValidationException::withMessages(['fee' => 'This fee is already settled.']);
++            }
++            $fee->update(['status' => 'paid', 'paid_at' => now(), 'paid_via' => $via, 'payment_reference' => $reference]);
++
++            $centre = $fee->centre;
++            if ($centre->status === 'pending') {
++                $start = $centre->licence_start ?? today();
++                $months = $fee->package?->duration_months ?? $centre->package?->duration_months ?? 12;
++                $centre->update([
++                    'status' => 'active',
++                    'licence_start' => $start,
++                    'licence_end' => $centre->licence_end ?? $start->copy()->addMonths($months)->subDay(),
++                ]);
++            }
++            AuditLog::record('licence_fee.paid', $fee, ['via' => $via, 'reference' => $reference]);
++        });
++    }
++
++    public function cancel(LicenceFee $fee): void
++    {
++        if ($fee->status !== 'unpaid') {
++            throw ValidationException::withMessages(['fee' => 'Only unpaid fees can be cancelled.']);
++        }
++        $fee->update(['status' => 'cancelled']);
++        AuditLog::record('licence_fee.cancelled', $fee);
++    }
++}
+diff --git a/app/Services/PaymentService.php b/app/Services/PaymentService.php
+new file mode 100644
+index 0000000..a857382
+--- /dev/null
++++ b/app/Services/PaymentService.php
+@@ -0,0 +1,38 @@
++<?php
++
++namespace App\Services;
++
++use App\Models\AuditLog;
++use App\Models\LicenceFee;
++use App\Models\Payment;
++use App\Models\Plan;
++use Illuminate\Support\Facades\DB;
++
++/**
++ * Completes a payment once the gateway confirms it. Safe to call twice for the
++ * same payment (FR-006: duplicate callbacks are ignored).
++ */
++class PaymentService
++{
++    public function __construct(private SubscriptionService $subscriptions, private LicenceFeeService $licenceFees) {}
++
++    /** @return bool true if this call completed the payment, false if it was already done. */
++    public function complete(Payment $payment, string $gatewayReference): bool
++    {
++        return DB::transaction(function () use ($payment, $gatewayReference) {
++            $payment = Payment::whereKey($payment->id)->lockForUpdate()->firstOrFail();
++            if ($payment->status === 'paid') {
++                return false;
++            }
++            if ($payment->payable_type === (new LicenceFee)->getMorphClass()) {
++                $this->licenceFees->markPaid(LicenceFee::findOrFail($payment->payable_id), 'gateway', $gatewayReference);
++                $payment->update(['status' => 'paid', 'paid_at' => now(), 'gateway_reference' => $gatewayReference]);
++            } else {
++                $this->subscriptions->markPaid($payment, Plan::findOrFail($payment->plan_id), $gatewayReference);
++            }
++            AuditLog::record('payment.completed', $payment, ['amount' => $payment->amount_cents / 100, 'reference' => $gatewayReference]);
++
++            return true;
++        });
++    }
++}
+diff --git a/app/Services/Payments/BillplzGateway.php b/app/Services/Payments/BillplzGateway.php
+index 76f9d34..5b96fcc 100644
+--- a/app/Services/Payments/BillplzGateway.php
++++ b/app/Services/Payments/BillplzGateway.php
+@@ -3,7 +3,6 @@
+ namespace App\Services\Payments;
+ 
+ use App\Models\Payment;
+-use App\Models\Plan;
+ use App\Models\User;
+ use Illuminate\Support\Facades\Http;
+ use RuntimeException;
+@@ -20,7 +19,7 @@ public function name(): string
+         return 'billplz';
+     }
+ 
+-    public function startPayment(Payment $payment, Plan $plan, User $user): string
++    public function startPayment(Payment $payment, User $user): string
+     {
+         $key = config('services.billplz.key');
+         if (! $key) {
+@@ -32,7 +31,7 @@ public function startPayment(Payment $payment, Plan $plan, User $user): string
+             'email' => $user->email,
+             'name' => $user->name,
+             'amount' => $payment->amount_cents,
+-            'description' => "Money Smart Kids - {$plan->name}",
++            'description' => 'Money Smart Kids - '.($payment->description ?? 'Payment'),
+             'callback_url' => route('payments.billplz.callback'),
+             'redirect_url' => route('parent.billing'),
+             'reference_1_label' => 'Payment',
+diff --git a/app/Services/Payments/PaymentGateway.php b/app/Services/Payments/PaymentGateway.php
+index c78ad56..5a7979e 100644
+--- a/app/Services/Payments/PaymentGateway.php
++++ b/app/Services/Payments/PaymentGateway.php
+@@ -3,13 +3,12 @@
+ namespace App\Services\Payments;
+ 
+ use App\Models\Payment;
+-use App\Models\Plan;
+ use App\Models\User;
+ 
+ interface PaymentGateway
+ {
+     public function name(): string;
+ 
+-    /** Returns the URL to send the parent to (the gateway's payment page). */
+-    public function startPayment(Payment $payment, Plan $plan, User $user): string;
++    /** Returns the URL to send the payer to (the gateway's payment page). Uses $payment->description. */
++    public function startPayment(Payment $payment, User $user): string;
+ }
+diff --git a/app/Services/Payments/SimulatedGateway.php b/app/Services/Payments/SimulatedGateway.php
+index ec26da1..3244323 100644
+--- a/app/Services/Payments/SimulatedGateway.php
++++ b/app/Services/Payments/SimulatedGateway.php
+@@ -3,7 +3,6 @@
+ namespace App\Services\Payments;
+ 
+ use App\Models\Payment;
+-use App\Models\Plan;
+ use App\Models\User;
+ use Illuminate\Support\Facades\URL;
+ 
+@@ -18,8 +17,8 @@ public function name(): string
+         return 'simulated';
+     }
+ 
+-    public function startPayment(Payment $payment, Plan $plan, User $user): string
++    public function startPayment(Payment $payment, User $user): string
+     {
+-        return URL::temporarySignedRoute('payments.simulated', now()->addMinutes(30), ['payment' => $payment->id, 'plan' => $plan->id]);
++        return URL::temporarySignedRoute('payments.simulated', now()->addMinutes(30), ['payment' => $payment->id]);
+     }
+ }
+diff --git a/app/Services/StaffAccountService.php b/app/Services/StaffAccountService.php
+new file mode 100644
+index 0000000..b50787f
+--- /dev/null
++++ b/app/Services/StaffAccountService.php
+@@ -0,0 +1,39 @@
++<?php
++
++namespace App\Services;
++
++use App\Models\AuditLog;
++use App\Models\User;
++use Illuminate\Support\Str;
++
++/** Creates staff logins (licensee owners, teachers) with a one-time temporary password. */
++class StaffAccountService
++{
++    /** @return array{0: User, 1: string} the user and the temporary password to hand over once */
++    public function create(string $role, string $name, string $email, ?string $phone, ?int $centreId = null): array
++    {
++        $temp = Str::password(12, symbols: false);
++        $user = User::create([
++            'name' => $name,
++            'email' => strtolower($email),
++            'phone' => $phone,
++            'role' => $role,
++            'centre_id' => $centreId,
++            'password' => $temp,
++            'must_change_password' => true,
++            'is_active' => true,
++        ]);
++        AuditLog::record("{$role}.created", $user, ['name' => $name, 'email' => $user->email, 'centre_id' => $centreId]);
++
++        return [$user, $temp];
++    }
++
++    public function resetPassword(User $user): string
++    {
++        $temp = Str::password(12, symbols: false);
++        $user->update(['password' => $temp, 'must_change_password' => true]);
++        AuditLog::record('user.password_reset', $user);
++
++        return $temp;
++    }
++}
+diff --git a/app/Services/SubscriptionService.php b/app/Services/SubscriptionService.php
+index bf10007..170d797 100644
+--- a/app/Services/SubscriptionService.php
++++ b/app/Services/SubscriptionService.php
+@@ -38,12 +38,13 @@ public function checkout(User $user, Plan $plan): string
+         $payment = Payment::create([
+             'user_id' => $user->id,
+             'plan_id' => $plan->id,
++            'description' => "{$plan->name} plan",
+             'amount_cents' => $plan->price_cents,
+             'gateway' => $this->gateway->name(),
+             'status' => 'pending',
+         ]);
+ 
+-        return $this->gateway->startPayment($payment, $plan, $user);
++        return $this->gateway->startPayment($payment, $user);
+     }
+ 
+     /** Called by the gateway callback once the money has arrived. */
+diff --git a/bootstrap/app.php b/bootstrap/app.php
+index 91fbca5..745acfb 100644
+--- a/bootstrap/app.php
++++ b/bootstrap/app.php
+@@ -13,6 +13,7 @@
+     ->withMiddleware(function (Middleware $middleware) {
+         $middleware->web(append: [
+             \App\Http\Middleware\HandleInertiaRequests::class,
++            \App\Http\Middleware\EnsureAccountReady::class,
+         ]);
+         $middleware->validateCsrfTokens(except: ['payments/billplz/callback']);
+         $middleware->alias([
+@@ -20,7 +21,7 @@
+             'kid' => \App\Http\Middleware\EnsureKid::class,
+         ]);
+         $middleware->redirectGuestsTo(fn () => route('login'));
+-        $middleware->redirectUsersTo(fn ($request) => $request->user()?->isAdmin() ? route('admin.dashboard') : route('parent.dashboard'));
++        $middleware->redirectUsersTo(fn ($request) => route($request->user()?->homeRoute() ?? 'parent.dashboard'));
+     })
+     ->withExceptions(function (Exceptions $exceptions) {
+         //
+diff --git a/database/migrations/2026_12_18_000100_create_centre_and_cohort_tables.php b/database/migrations/2026_12_18_000100_create_centre_and_cohort_tables.php
+new file mode 100644
+index 0000000..57a490e
+--- /dev/null
++++ b/database/migrations/2026_12_18_000100_create_centre_and_cohort_tables.php
+@@ -0,0 +1,139 @@
++<?php
++
++use Illuminate\Database\Migrations\Migration;
++use Illuminate\Database\Schema\Blueprint;
++use Illuminate\Support\Facades\Schema;
++
++/**
++ * URS Module 1: Centre & Cohort Management (FR-001, FR-002).
++ */
++return new class extends Migration
++{
++    public function up(): void
++    {
++        // Staff accounts: HQ admin, licensee owner, teacher (and later trainer, finance, content).
++        Schema::table('users', function (Blueprint $table) {
++            $table->boolean('is_active')->default(true)->after('role');
++            $table->boolean('must_change_password')->default(false)->after('is_active');
++            $table->timestamp('last_login_at')->nullable()->after('must_change_password');
++        });
++
++        Schema::create('licence_packages', function (Blueprint $table) {
++            $table->id();
++            $table->string('name');
++            $table->unsignedInteger('fee_cents');                  // RM in sen
++            $table->unsignedSmallInteger('duration_months')->default(12);
++            $table->unsignedInteger('max_students')->nullable();   // null = unlimited
++            $table->text('description')->nullable();
++            $table->json('features')->nullable();
++            $table->boolean('is_active')->default(true);
++            $table->timestamps();
++        });
++
++        Schema::create('centres', function (Blueprint $table) {
++            $table->id();
++            $table->string('code')->unique();                      // e.g. MSK-0001
++            $table->string('name');
++            $table->string('company_name')->nullable();
++            $table->string('ssm_number')->nullable();
++            $table->string('email')->nullable();
++            $table->string('phone')->nullable();
++            $table->text('address')->nullable();
++            $table->string('city')->nullable();
++            $table->string('state')->nullable();
++            $table->foreignId('owner_id')->nullable()->constrained('users')->nullOnDelete();
++            $table->foreignId('licence_package_id')->nullable()->constrained()->nullOnDelete();
++            $table->date('licence_start')->nullable();
++            $table->date('licence_end')->nullable();
++            $table->string('status')->default('pending');          // pending | active | suspended | terminated (expired is worked out from licence_end)
++            $table->unsignedTinyInteger('royalty_hq_percent')->default(60);
++            $table->string('bank_name')->nullable();
++            $table->string('bank_account_name')->nullable();
++            $table->text('bank_account_number')->nullable();       // encrypted
++            $table->text('notes')->nullable();
++            $table->timestamps();
++        });
++
++        Schema::table('users', function (Blueprint $table) {
++            // Teachers belong to one centre; null = HQ staff.
++            $table->foreignId('centre_id')->nullable()->after('role')->constrained()->nullOnDelete();
++        });
++
++        Schema::create('licence_fees', function (Blueprint $table) {
++            $table->id();
++            $table->foreignId('centre_id')->constrained()->cascadeOnDelete();
++            $table->foreignId('licence_package_id')->nullable()->constrained()->nullOnDelete();
++            $table->string('reference')->unique();                 // e.g. LF-202612-0001
++            $table->string('description');
++            $table->unsignedInteger('amount_cents');
++            $table->date('due_date');
++            $table->string('status')->default('unpaid');           // unpaid | paid | cancelled
++            $table->timestamp('paid_at')->nullable();
++            $table->string('paid_via')->nullable();                // gateway | manual
++            $table->string('payment_reference')->nullable();
++            $table->timestamps();
++        });
++
++        // Payments can now be for a subscription plan or a licence fee.
++        Schema::table('payments', function (Blueprint $table) {
++            $table->foreignId('plan_id')->nullable()->change();
++            $table->nullableMorphs('payable');
++            $table->string('description')->nullable();
++        });
++
++        Schema::create('cohorts', function (Blueprint $table) {
++            $table->id();
++            $table->foreignId('centre_id')->constrained()->cascadeOnDelete();
++            $table->string('name');
++            $table->date('intake_month');                          // first day of the intake month
++            $table->string('age_group');                           // little | smart | young
++            $table->unsignedSmallInteger('capacity')->nullable();
++            $table->string('status')->default('planned');          // planned | active | completed
++            $table->text('notes')->nullable();
++            $table->timestamps();
++            $table->unique(['centre_id', 'intake_month', 'age_group']);
++        });
++
++        Schema::create('cohort_teacher', function (Blueprint $table) {
++            $table->foreignId('cohort_id')->constrained()->cascadeOnDelete();
++            $table->foreignId('user_id')->constrained()->cascadeOnDelete();
++            $table->string('role')->default('lead');               // lead | assistant
++            $table->primary(['cohort_id', 'user_id']);
++        });
++
++        Schema::create('learning_module_teacher', function (Blueprint $table) {
++            $table->foreignId('learning_module_id')->constrained()->cascadeOnDelete();
++            $table->foreignId('user_id')->constrained()->cascadeOnDelete();
++            $table->primary(['learning_module_id', 'user_id']);
++        });
++
++        Schema::create('audit_logs', function (Blueprint $table) {
++            $table->id();
++            $table->foreignId('user_id')->nullable()->constrained()->nullOnDelete();
++            $table->string('action');                              // e.g. centre.created
++            $table->nullableMorphs('subject');
++            $table->json('changes')->nullable();
++            $table->string('ip_address', 45)->nullable();
++            $table->timestamp('created_at')->useCurrent();
++        });
++    }
++
++    public function down(): void
++    {
++        Schema::dropIfExists('audit_logs');
++        Schema::dropIfExists('learning_module_teacher');
++        Schema::dropIfExists('cohort_teacher');
++        Schema::dropIfExists('cohorts');
++        Schema::table('payments', function (Blueprint $table) {
++            $table->dropMorphs('payable');
++            $table->dropColumn('description');
++        });
++        Schema::dropIfExists('licence_fees');
++        Schema::table('users', function (Blueprint $table) {
++            $table->dropConstrainedForeignId('centre_id');
++            $table->dropColumn(['is_active', 'must_change_password', 'last_login_at']);
++        });
++        Schema::dropIfExists('centres');
++        Schema::dropIfExists('licence_packages');
++    }
++};
+diff --git a/database/seeders/CentreSeeder.php b/database/seeders/CentreSeeder.php
+new file mode 100644
+index 0000000..14805c7
+--- /dev/null
++++ b/database/seeders/CentreSeeder.php
+@@ -0,0 +1,57 @@
++<?php
++
++namespace Database\Seeders;
++
++use App\Models\Centre;
++use App\Models\Cohort;
++use App\Models\LearningModule;
++use App\Models\LicencePackage;
++use App\Models\User;
++use Illuminate\Database\Seeder;
++
++/** URS Module 1 seed data: licence packages (FR-005) and a demo centre. */
++class CentreSeeder extends Seeder
++{
++    public function run(): void
++    {
++        // Durations and student caps are placeholders: confirm in Admin → Licence packages.
++        $standard = LicencePackage::updateOrCreate(['name' => 'Standard'], [
++            'fee_cents' => 900000, 'duration_months' => 12, 'max_students' => 100,
++            'description' => 'Licence to run Money Smart Kids at one centre.',
++            'features' => ['12-module curriculum and teacher kits', 'Platform access for HQ, teachers, parents and students', 'Teacher training'],
++        ]);
++        LicencePackage::updateOrCreate(['name' => 'Premium'], [
++            'fee_cents' => 1500000, 'duration_months' => 12, 'max_students' => null,
++            'description' => 'Licence with unlimited students and marketing support.',
++            'features' => ['Everything in Standard', 'Unlimited students', 'Launch event and marketing kit'],
++        ]);
++
++        // Demo licensee, centre and teacher (change or delete before going live).
++        $owner = User::updateOrCreate(['email' => 'licensee@moneysmartkids.test'], [
++            'name' => 'Demo Licensee', 'password' => 'password', 'role' => User::LICENSEE, 'phone' => '012-3456789',
++        ]);
++        $centre = Centre::updateOrCreate(['code' => 'MSK-0001'], [
++            'name' => 'Tadika Cerdik Bangsar', 'company_name' => 'Cerdik Edu Sdn Bhd', 'ssm_number' => '202401012345 (1550000-A)',
++            'email' => 'bangsar@cerdik.test', 'phone' => '03-22001234', 'address' => '12, Jalan Telawi 3, Bangsar Baru', 'city' => 'Kuala Lumpur', 'state' => 'W.P. Kuala Lumpur',
++            'owner_id' => $owner->id, 'licence_package_id' => $standard->id,
++            'licence_start' => now()->subMonths(2)->startOfMonth(), 'licence_end' => now()->subMonths(2)->startOfMonth()->addMonths(12)->subDay(),
++            'status' => 'active', 'royalty_hq_percent' => 60,
++        ]);
++        if (! $centre->licenceFees()->exists()) {
++            $centre->licenceFees()->create([
++                'licence_package_id' => $standard->id, 'reference' => 'LF-DEMO-0001', 'description' => 'Licence fee: Standard package (12 months)',
++                'amount_cents' => $standard->fee_cents, 'due_date' => now()->subMonths(2)->toDateString(),
++                'status' => 'paid', 'paid_at' => now()->subMonths(2), 'paid_via' => 'manual', 'payment_reference' => 'DEMO-TRANSFER',
++            ]);
++        }
++        $teacher = User::updateOrCreate(['email' => 'teacher@moneysmartkids.test'], [
++            'name' => 'Cikgu Aisyah', 'password' => 'password', 'role' => User::TEACHER, 'centre_id' => $centre->id, 'phone' => '011-2345678',
++        ]);
++        $month = now()->startOfMonth();
++        $cohort = Cohort::updateOrCreate(['centre_id' => $centre->id, 'intake_month' => $month->toDateString(), 'age_group' => 'smart'], [
++            'name' => Cohort::defaultName($centre, $month->toDateString(), 'smart'), 'status' => 'active', 'capacity' => 20,
++        ]);
++        $cohort->teachers()->syncWithoutDetaching([$teacher->id => ['role' => 'lead']]);
++        $teacher->teachingModules()->syncWithoutDetaching(LearningModule::where('tier', 'smart')->pluck('id'));
++    }
++}
+diff --git a/database/seeders/DatabaseSeeder.php b/database/seeders/DatabaseSeeder.php
+index deedb0a..ed2335b 100644
+--- a/database/seeders/DatabaseSeeder.php
++++ b/database/seeders/DatabaseSeeder.php
+@@ -34,6 +34,8 @@ public function run(): void
+         // Sample gold price — the admin updates it from Admin → Gold price.
+         GoldPrice::updateOrCreate(['price_date' => today()], ['rm_per_gram' => 500.00]);
+ 
++        $this->call(CentreSeeder::class);
++
+         User::updateOrCreate(['email' => 'admin@moneysmartkids.test'], ['name' => 'Program Admin', 'password' => 'password', 'role' => 'admin']);
+ 
+         // Demo family so the app has something to show.
+diff --git a/resources/js/Components/staff.jsx b/resources/js/Components/staff.jsx
+new file mode 100644
+index 0000000..dcfe2e4
+--- /dev/null
++++ b/resources/js/Components/staff.jsx
+@@ -0,0 +1,77 @@
++/** Small building blocks for HQ, licensee and teacher screens. */
++
++export const money = (n) => 'RM' + Number(n || 0).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
++export const day = (iso) => (iso ? new Date(iso + (iso.length === 10 ? 'T00:00:00' : '')).toLocaleDateString('en-MY', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
++
++const CENTRE = {
++    pending: ['Pending', 'bg-amber-100 text-amber-800'],
++    active: ['Active', 'bg-emerald-100 text-emerald-800'],
++    suspended: ['Suspended', 'bg-rose-100 text-rose-800'],
++    terminated: ['Terminated', 'bg-slate-200 text-slate-700'],
++    expired: ['Expired', 'bg-rose-100 text-rose-800'],
++};
++const FEE = {
++    unpaid: ['Unpaid', 'bg-amber-100 text-amber-800'],
++    overdue: ['Overdue', 'bg-rose-100 text-rose-800'],
++    paid: ['Paid', 'bg-emerald-100 text-emerald-800'],
++    cancelled: ['Cancelled', 'bg-slate-200 text-slate-600'],
++};
++const COHORT = {
++    planned: ['Planned', 'bg-sky-100 text-sky-800'],
++    active: ['Active', 'bg-emerald-100 text-emerald-800'],
++    completed: ['Completed', 'bg-slate-200 text-slate-700'],
++};
++
++function Chip({ map, value }) {
++    const [label, cls] = map[value] || [value, 'bg-slate-100'];
++    return <span className={`chip ${cls}`}>{label}</span>;
++}
++export const CentreStatus = ({ status }) => <Chip map={CENTRE} value={status} />;
++export const FeeStatus = ({ status }) => <Chip map={FEE} value={status} />;
++export const CohortStatus = ({ status }) => <Chip map={COHORT} value={status} />;
++
++export function Field({ label, error, children, hint, className = '' }) {
++    return (
++        <div className={className}>
++            <label className="label">{label}</label>
++            {children}
++            {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
++            {error && <p className="mt-1 text-sm font-bold text-rose-500">{error}</p>}
++        </div>
++    );
++}
++
++/** A labelled value for read-only detail lists. */
++export function Detail({ label, children }) {
++    return (
++        <div>
++            <dt className="text-xs font-extrabold uppercase tracking-wide text-slate-400">{label}</dt>
++            <dd className="mt-0.5 font-semibold text-slate-800">{children || '—'}</dd>
++        </div>
++    );
++}
++
++/** Two-colour bar showing the HQ / centre royalty split. */
++export function RoyaltyBar({ hq, centre }) {
++    return (
++        <div>
++            <div className="flex h-4 overflow-hidden rounded-full">
++                <div className="bg-blue-900" style={{ width: `${hq}%` }} />
++                <div className="bg-amber-400" style={{ width: `${centre}%` }} />
++            </div>
++            <div className="mt-1 flex justify-between text-sm font-bold">
++                <span className="text-blue-900">HQ {hq}%</span>
++                <span className="text-amber-600">Centre {centre}%</span>
++            </div>
++        </div>
++    );
++}
++
++export function FilterSelect({ value, onChange, options, all = 'All centres' }) {
++    return (
++        <select className="input w-auto py-2" value={value ?? ''} onChange={(e) => onChange(e.target.value || null)}>
++            <option value="">{all}</option>
++            {options.map((o) => <option key={o.id} value={o.id}>{o.code ? `${o.code} · ${o.name}` : o.name}</option>)}
++        </select>
++    );
++}
+diff --git a/resources/js/Layouts/AdminLayout.jsx b/resources/js/Layouts/AdminLayout.jsx
+index 6fd2f9f..a25951c 100644
+--- a/resources/js/Layouts/AdminLayout.jsx
++++ b/resources/js/Layouts/AdminLayout.jsx
+@@ -1,34 +1,6 @@
+-import { Head, Link, router } from '@inertiajs/react';
+-import { Flash, Logo } from '../Components/ui';
++import StaffLayout from './StaffLayout';
+ 
+-const nav = [
+-    ['admin.dashboard', '📊', 'Overview'],
+-    ['admin.modules', '📚', 'Modules & content'],
+-    ['admin.redemptions', '💸', 'Payouts'],
+-    ['admin.parents', '👨‍👩‍👧', 'Families'],
+-    ['admin.settings', '⚙️', 'Plans & rules'],
+-];
+-
+-export default function AdminLayout({ title, children }) {
+-    return (
+-        <div className="min-h-screen bg-slate-50 lg:flex">
+-            <Head title={title} />
+-            <Flash />
+-            <aside className="bg-slate-900 text-white lg:fixed lg:inset-y-0 lg:w-64">
+-                <div className="p-5"><Logo light /><div className="mt-2 text-xs font-extrabold uppercase tracking-widest text-slate-400">Admin</div></div>
+-                <nav className="flex gap-1 overflow-x-auto px-3 pb-4 lg:flex-col">
+-                    {nav.map(([name, emoji, label]) => (
+-                        <Link key={name} href={route(name)} className={`flex shrink-0 items-center gap-3 rounded-xl px-4 py-2.5 font-bold ${route().current(name + '*') ? 'bg-white/15' : 'text-slate-300 hover:bg-white/10'}`}>
+-                            <span>{emoji}</span>{label}
+-                        </Link>
+-                    ))}
+-                    <button onClick={() => router.post(route('logout'))} className="flex shrink-0 items-center gap-3 rounded-xl px-4 py-2.5 text-left font-bold text-slate-300 hover:bg-white/10"><span>🚪</span>Log out</button>
+-                </nav>
+-            </aside>
+-            <main className="flex-1 p-5 lg:ml-64 lg:p-10">
+-                <h1 className="mb-6 text-3xl font-extrabold">{title}</h1>
+-                {children}
+-            </main>
+-        </div>
+-    );
++/** Kept for the existing admin pages; the sidebar now comes from StaffLayout. */
++export default function AdminLayout(props) {
++    return <StaffLayout {...props} />;
+ }
+diff --git a/resources/js/Layouts/StaffLayout.jsx b/resources/js/Layouts/StaffLayout.jsx
+new file mode 100644
+index 0000000..cdc9597
+--- /dev/null
++++ b/resources/js/Layouts/StaffLayout.jsx
+@@ -0,0 +1,89 @@
++import { Head, Link, router, usePage } from '@inertiajs/react';
++import { Flash, Logo, Modal } from '../Components/ui';
++import { useEffect, useState } from 'react';
++
++// Sidebar per role. Each item: [route name, active pattern, emoji, label]
++const NAV = {
++    admin: [
++        ['admin.dashboard', 'admin.dashboard', '📊', 'Overview'],
++        ['admin.centres.index', 'admin.centres.*', '🏫', 'Centres'],
++        ['manage.teachers.index', 'manage.teachers.*', '👩‍🏫', 'Teachers'],
++        ['manage.cohorts.index', 'manage.cohorts.*', '🗓️', 'Cohorts'],
++        ['admin.packages.index', 'admin.packages.*', '📦', 'Licence packages'],
++        ['admin.modules', 'admin.modules*', '📚', 'Modules & content'],
++        ['admin.redemptions', 'admin.redemptions*', '💸', 'Payouts'],
++        ['admin.parents', 'admin.parents', '👨‍👩‍👧', 'Families'],
++        ['admin.settings', 'admin.settings', '⚙️', 'Plans & rules'],
++    ],
++    licensee: [
++        ['centre.dashboard', 'centre.dashboard', '🏫', 'My centre'],
++        ['manage.teachers.index', 'manage.teachers.*', '👩‍🏫', 'Teachers'],
++        ['manage.cohorts.index', 'manage.cohorts.*', '🗓️', 'Cohorts'],
++    ],
++    teacher: [['teacher.dashboard', 'teacher.dashboard', '🍎', 'My classes']],
++    trainer: [['teacher.dashboard', 'teacher.dashboard', '🍎', 'My classes']],
++};
++
++const PORTAL = { admin: 'HQ Admin', licensee: 'Licensee portal', teacher: 'Teacher portal', trainer: 'Trainer portal' };
++
++/** Shows a new or reset temporary password once, so HQ / the licensee can hand it over. */
++function TempPasswordModal() {
++    const { flash } = usePage().props;
++    const [data, setData] = useState(null);
++    const [copied, setCopied] = useState(false);
++    useEffect(() => { if (flash?.tempPassword) { setData(flash.tempPassword); setCopied(false); } }, [flash?.tempPassword]);
++    const copy = () => {
++        navigator.clipboard?.writeText(`Login: ${window.location.origin}/login\nEmail: ${data.email}\nTemporary password: ${data.password}`);
++        setCopied(true);
++    };
++    return (
++        <Modal open={!!data} onClose={() => setData(null)} title="Temporary password 🔑">
++            {data && (
++                <div>
++                    <p className="text-slate-600">Share these login details with the user privately. This password is shown only once; they must change it when they first log in.</p>
++                    <div className="mt-4 space-y-2 rounded-2xl bg-slate-50 p-4 font-mono">
++                        <div><span className="text-slate-500">Email:</span> {data.email}</div>
++                        <div><span className="text-slate-500">Password:</span> <b>{data.password}</b></div>
++                    </div>
++                    <div className="mt-4 flex gap-2">
++                        <button className="btn-primary btn-sm" onClick={copy}>{copied ? 'Copied ✓' : 'Copy login details'}</button>
++                        <button className="btn-ghost btn-sm" onClick={() => setData(null)}>Done</button>
++                    </div>
++                </div>
++            )}
++        </Modal>
++    );
++}
++
++export default function StaffLayout({ title, actions, children }) {
++    const { auth } = usePage().props;
++    const role = auth.user?.role;
++    const items = NAV[role] || [];
++    return (
++        <div className="min-h-screen bg-slate-50 lg:flex">
++            <Head title={title} />
++            <Flash />
++            <TempPasswordModal />
++            <aside className="bg-slate-900 text-white lg:fixed lg:inset-y-0 lg:flex lg:w-64 lg:flex-col">
++                <div className="p-5"><Logo light /><div className="mt-2 text-xs font-extrabold uppercase tracking-widest text-slate-400">{PORTAL[role]}</div></div>
++                <nav className="flex gap-1 overflow-x-auto px-3 pb-4 lg:flex-1 lg:flex-col lg:overflow-y-auto">
++                    {items.map(([name, pattern, emoji, label]) => (
++                        <Link key={name} href={route(name)} className={`flex shrink-0 items-center gap-3 rounded-xl px-4 py-2.5 font-bold ${route().current(pattern) ? 'bg-white/15' : 'text-slate-300 hover:bg-white/10'}`}>
++                            <span>{emoji}</span>{label}
++                        </Link>
++                    ))}
++                    <Link href={route('account.password')} className="flex shrink-0 items-center gap-3 rounded-xl px-4 py-2.5 font-bold text-slate-300 hover:bg-white/10"><span>🔒</span>Password</Link>
++                    <button onClick={() => router.post(route('logout'))} className="flex shrink-0 items-center gap-3 rounded-xl px-4 py-2.5 text-left font-bold text-slate-300 hover:bg-white/10"><span>🚪</span>Log out</button>
++                </nav>
++                <div className="hidden px-6 pb-6 text-sm text-slate-400 lg:block">Signed in as<br /><b className="text-white">{auth.user?.name}</b><br />{auth.user?.role_label}</div>
++            </aside>
++            <main className="flex-1 p-5 lg:ml-64 lg:p-10">
++                <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
++                    <h1 className="text-3xl font-extrabold">{title}</h1>
++                    {actions}
++                </div>
++                {children}
++            </main>
++        </div>
++    );
++}
+diff --git a/resources/js/Pages/Account/Password.jsx b/resources/js/Pages/Account/Password.jsx
+new file mode 100644
+index 0000000..ab186a4
+--- /dev/null
++++ b/resources/js/Pages/Account/Password.jsx
+@@ -0,0 +1,27 @@
++import { useForm, usePage } from '@inertiajs/react';
++import StaffLayout from '../../Layouts/StaffLayout';
++import ParentLayout from '../../Layouts/ParentLayout';
++import { Field } from '../../Components/staff';
++
++export default function Password({ forced }) {
++    const { auth } = usePage().props;
++    const Layout = auth.user.role === 'parent' ? ParentLayout : StaffLayout;
++    const form = useForm({ current_password: '', password: '', password_confirmation: '' });
++    return (
++        <Layout title="Change password">
++            <form className="card max-w-lg space-y-4" onSubmit={(e) => { e.preventDefault(); form.put(route('account.password.update')); }}>
++                {forced && <p className="rounded-2xl bg-amber-50 p-3 font-bold text-amber-800">Welcome! Please replace your temporary password before you continue.</p>}
++                <Field label={forced ? 'Temporary password' : 'Current password'} error={form.errors.current_password}>
++                    <input type="password" className="input" autoComplete="current-password" value={form.data.current_password} onChange={(e) => form.setData('current_password', e.target.value)} />
++                </Field>
++                <Field label="New password" error={form.errors.password} hint="At least 8 characters, with letters and numbers.">
++                    <input type="password" className="input" autoComplete="new-password" value={form.data.password} onChange={(e) => form.setData('password', e.target.value)} />
++                </Field>
++                <Field label="Confirm new password">
++                    <input type="password" className="input" autoComplete="new-password" value={form.data.password_confirmation} onChange={(e) => form.setData('password_confirmation', e.target.value)} />
++                </Field>
++                <button className="btn-primary w-full" disabled={form.processing}>Save password</button>
++            </form>
++        </Layout>
++    );
++}
+diff --git a/resources/js/Pages/Admin/Centres/Form.jsx b/resources/js/Pages/Admin/Centres/Form.jsx
+new file mode 100644
+index 0000000..6e252dc
+--- /dev/null
++++ b/resources/js/Pages/Admin/Centres/Form.jsx
+@@ -0,0 +1,111 @@
++import { Link, useForm } from '@inertiajs/react';
++import StaffLayout from '../../../Layouts/StaffLayout';
++import { Field, money, RoyaltyBar } from '../../../Components/staff';
++
++export default function Form({ centre, packages, owners, states }) {
++    const editing = !!centre;
++    const form = useForm({
++        name: centre?.name ?? '', company_name: centre?.company_name ?? '', ssm_number: centre?.ssm_number ?? '',
++        email: centre?.email ?? '', phone: centre?.phone ?? '', address: centre?.address ?? '', city: centre?.city ?? '', state: centre?.state ?? '',
++        licence_package_id: centre?.licence_package_id ?? (packages[0]?.id || ''), licence_start: centre?.licence_start ?? '', licence_end: centre?.licence_end ?? '',
++        royalty_hq_percent: centre?.royalty_hq_percent ?? 60,
++        bank_name: centre?.bank_name ?? '', bank_account_name: centre?.bank_account_name ?? '', bank_account_number: '',
++        notes: centre?.notes ?? '',
++        owner_mode: editing ? 'existing' : 'new', owner_id: centre?.owner_id ?? '', owner_name: '', owner_email: '', owner_phone: '',
++        issue_fee: true,
++    });
++    const e = form.errors;
++    const input = (key, props = {}) => <input className="input" value={form.data[key] ?? ''} onChange={(ev) => form.setData(key, ev.target.value)} {...props} />;
++    const submit = (ev) => {
++        ev.preventDefault();
++        editing ? form.put(route('admin.centres.update', centre.id)) : form.post(route('admin.centres.store'));
++    };
++    const pkg = packages.find((p) => String(p.id) === String(form.data.licence_package_id));
++
++    return (
++        <StaffLayout title={editing ? `Edit ${centre.code}` : 'New centre'}>
++            <Link href={editing ? route('admin.centres.show', centre.id) : route('admin.centres.index')} className="font-bold text-sky-600">← Back</Link>
++            <form onSubmit={submit} className="mt-4 space-y-6">
++                <section className="card grid gap-4 md:grid-cols-2">
++                    <h2 className="text-xl font-extrabold md:col-span-2">Centre details</h2>
++                    <Field label="Centre name" error={e.name}>{input('name', { placeholder: 'e.g. Tadika Cerdik Bangsar' })}</Field>
++                    <Field label="Company name" error={e.company_name}>{input('company_name')}</Field>
++                    <Field label="SSM number" error={e.ssm_number}>{input('ssm_number')}</Field>
++                    <Field label="Phone" error={e.phone}>{input('phone')}</Field>
++                    <Field label="Email" error={e.email}>{input('email', { type: 'email' })}</Field>
++                    <Field label="City" error={e.city}>{input('city')}</Field>
++                    <Field label="Address" error={e.address} className="md:col-span-2"><textarea className="input" rows="2" value={form.data.address} onChange={(ev) => form.setData('address', ev.target.value)} /></Field>
++                    <Field label="State" error={e.state}>
++                        <select className="input" value={form.data.state} onChange={(ev) => form.setData('state', ev.target.value)}>
++                            <option value="">Choose…</option>{states.map((s) => <option key={s}>{s}</option>)}
++                        </select>
++                    </Field>
++                </section>
++
++                <section className="card grid gap-4 md:grid-cols-2">
++                    <h2 className="text-xl font-extrabold md:col-span-2">Licence</h2>
++                    <Field label="Package" error={e.licence_package_id}>
++                        <select className="input" value={form.data.licence_package_id} onChange={(ev) => form.setData('licence_package_id', ev.target.value)}>
++                            <option value="">No package yet</option>
++                            {packages.map((p) => <option key={p.id} value={p.id}>{p.name} · {money(p.fee_cents / 100)} · {p.duration_months} months</option>)}
++                        </select>
++                    </Field>
++                    <div />
++                    <Field label="Licence start" error={e.licence_start} hint={editing ? null : 'Leave empty to start the licence when the first fee is paid.'}>{input('licence_start', { type: 'date' })}</Field>
++                    <Field label="Licence end" error={e.licence_end} hint={editing ? null : `Leave empty to set ${pkg ? pkg.duration_months + ' months' : 'it'} from the start date.`}>{input('licence_end', { type: 'date' })}</Field>
++                    <Field label="Royalty to HQ (%)" error={e.royalty_hq_percent} hint="Share of each student's fee that goes to HQ. The rest goes to the centre.">
++                        <input type="number" min="0" max="100" className="input" value={form.data.royalty_hq_percent} onChange={(ev) => form.setData('royalty_hq_percent', ev.target.value)} />
++                    </Field>
++                    <div className="self-end pb-2"><RoyaltyBar hq={Number(form.data.royalty_hq_percent) || 0} centre={100 - (Number(form.data.royalty_hq_percent) || 0)} /></div>
++                    {!editing && pkg && (
++                        <label className="flex items-center gap-3 font-bold md:col-span-2">
++                            <input type="checkbox" className="h-5 w-5 accent-emerald-500" checked={form.data.issue_fee} onChange={(ev) => form.setData('issue_fee', ev.target.checked)} />
++                            Issue the {money(pkg.fee_cents / 100)} licence fee now (due in 14 days)
++                        </label>
++                    )}
++                </section>
++
++                <section className="card grid gap-4 md:grid-cols-2">
++                    <h2 className="text-xl font-extrabold md:col-span-2">Owner (licensee)</h2>
++                    {!editing && (
++                        <div className="flex flex-wrap gap-2 md:col-span-2">
++                            {[['new', 'Create a new owner login'], ['existing', 'Choose an existing owner'], ['none', 'Add owner later']].map(([k, l]) => (
++                                <button type="button" key={k} onClick={() => form.setData('owner_mode', k)} className={`chip px-4 py-2 text-sm ${form.data.owner_mode === k ? 'bg-slate-900 text-white' : 'bg-slate-100'}`}>{l}</button>
++                            ))}
++                        </div>
++                    )}
++                    {form.data.owner_mode === 'new' && !editing ? (
++                        <>
++                            <Field label="Owner name" error={e.owner_name}>{input('owner_name')}</Field>
++                            <Field label="Owner email (their login)" error={e.owner_email}>{input('owner_email', { type: 'email' })}</Field>
++                            <Field label="Owner phone" error={e.owner_phone}>{input('owner_phone')}</Field>
++                            <p className="self-end pb-2 text-sm text-slate-500">A temporary password is shown once after saving. The owner must change it at first login.</p>
++                        </>
++                    ) : form.data.owner_mode !== 'none' && (
++                        <Field label="Owner" error={e.owner_id}>
++                            <select className="input" value={form.data.owner_id ?? ''} onChange={(ev) => form.setData('owner_id', ev.target.value)}>
++                                <option value="">No owner</option>
++                                {owners.map((o) => <option key={o.id} value={o.id}>{o.name} ({o.email})</option>)}
++                            </select>
++                        </Field>
++                    )}
++                </section>
++
++                <section className="card grid gap-4 md:grid-cols-3">
++                    <h2 className="text-xl font-extrabold md:col-span-3">Bank account for royalty settlement</h2>
++                    <Field label="Bank" error={e.bank_name}>{input('bank_name', { placeholder: 'e.g. Maybank' })}</Field>
++                    <Field label="Account holder" error={e.bank_account_name}>{input('bank_account_name')}</Field>
++                    <Field label="Account number" error={e.bank_account_number} hint={centre?.bank_account_masked ? `Saved: ${centre.bank_account_masked}. Leave empty to keep it.` : 'Stored encrypted.'}>
++                        {input('bank_account_number', { autoComplete: 'off' })}
++                    </Field>
++                </section>
++
++                <section className="card">
++                    <Field label="Internal notes (HQ only)" error={e.notes}><textarea className="input" rows="3" value={form.data.notes} onChange={(ev) => form.setData('notes', ev.target.value)} /></Field>
++                </section>
++
++                <button className="btn-primary" disabled={form.processing}>{editing ? 'Save centre' : 'Create centre'}</button>
++            </form>
++        </StaffLayout>
++    );
++}
+diff --git a/resources/js/Pages/Admin/Centres/Index.jsx b/resources/js/Pages/Admin/Centres/Index.jsx
+new file mode 100644
+index 0000000..6abad83
+--- /dev/null
++++ b/resources/js/Pages/Admin/Centres/Index.jsx
+@@ -0,0 +1,50 @@
++import { Link, router } from '@inertiajs/react';
++import StaffLayout from '../../../Layouts/StaffLayout';
++import { CentreStatus, day, money } from '../../../Components/staff';
++import { Empty } from '../../../Components/ui';
++
++const tabs = [[null, 'All'], ['active', 'Active'], ['pending', 'Pending'], ['expired', 'Expired'], ['suspended', 'Suspended'], ['terminated', 'Terminated']];
++
++export default function Index({ centres, status, counts, expiring }) {
++    const total = Object.values(counts).reduce((a, b) => a + b, 0);
++    return (
++        <StaffLayout title="Centres" actions={<Link href={route('admin.centres.create')} className="btn-primary btn-sm">+ New centre</Link>}>
++            {expiring > 0 && (
++                <div className="mb-4 rounded-2xl border-2 border-amber-200 bg-amber-50 p-4 font-bold text-amber-800">
++                    ⚠️ {expiring} {expiring === 1 ? 'licence ends' : 'licences end'} within 60 days. Look for the warning sign below.
++                </div>
++            )}
++            <div className="mb-4 flex flex-wrap gap-2">
++                {tabs.map(([key, label]) => (
++                    <button key={label} onClick={() => router.get(route('admin.centres.index'), key ? { status: key } : {}, { preserveState: true })}
++                        className={`chip px-4 py-2 text-sm ${status === key ? 'bg-slate-900 text-white' : 'bg-white'}`}>
++                        {label} ({key ? counts[key] || 0 : total})
++                    </button>
++                ))}
++            </div>
++            {centres.length === 0 ? <Empty emoji="🏫">No centres here yet.</Empty> : (
++                <div className="card overflow-x-auto p-0">
++                    <table className="w-full text-left">
++                        <thead className="bg-slate-50 text-sm text-slate-500">
++                            <tr><th className="p-3">Centre</th><th>Owner</th><th>Package</th><th>Licence ends</th><th>Royalty HQ/centre</th><th>Teachers</th><th>Outstanding</th><th>Status</th></tr>
++                        </thead>
++                        <tbody>
++                            {centres.map((c) => (
++                                <tr key={c.id} className="cursor-pointer border-t hover:bg-sky-50" onClick={() => router.visit(route('admin.centres.show', c.id))}>
++                                    <td className="p-3"><div className="font-bold">{c.name}</div><div className="text-xs text-slate-500">{c.code}{c.city ? ` · ${c.city}` : ''}</div></td>
++                                    <td className="text-sm">{c.owner?.name || <span className="text-slate-400">No owner</span>}</td>
++                                    <td className="text-sm">{c.package?.name || '—'}</td>
++                                    <td className="text-sm">{day(c.licence_end)} {c.expiry_warning && <span title={`${c.days_to_expiry} days left`}>⚠️</span>}</td>
++                                    <td className="text-sm">{c.royalty_hq_percent}% / {c.royalty_centre_percent}%</td>
++                                    <td className="text-sm">{c.teachers_count}</td>
++                                    <td className={`text-sm font-bold ${c.outstanding > 0 ? 'text-rose-600' : 'text-slate-400'}`}>{c.outstanding > 0 ? money(c.outstanding) : '—'}</td>
++                                    <td className="pr-3"><CentreStatus status={c.status} /></td>
++                                </tr>
++                            ))}
++                        </tbody>
++                    </table>
++                </div>
++            )}
++        </StaffLayout>
++    );
++}
+diff --git a/resources/js/Pages/Admin/Centres/Show.jsx b/resources/js/Pages/Admin/Centres/Show.jsx
+new file mode 100644
+index 0000000..833a186
+--- /dev/null
++++ b/resources/js/Pages/Admin/Centres/Show.jsx
+@@ -0,0 +1,194 @@
++import { useState } from 'react';
++import { Link, router, useForm } from '@inertiajs/react';
++import StaffLayout from '../../../Layouts/StaffLayout';
++import { CentreStatus, CohortStatus, Detail, day, FeeStatus, Field, money, RoyaltyBar } from '../../../Components/staff';
++import { Empty, Modal } from '../../../Components/ui';
++
++function MarkPaid({ fee, onClose }) {
++    const form = useForm({ payment_reference: '' });
++    return (
++        <Modal open={!!fee} onClose={onClose} title="Record bank transfer">
++            {fee && (
++                <form onSubmit={(e) => { e.preventDefault(); form.post(route('admin.fees.paid', fee.id), { onSuccess: onClose, preserveScroll: true }); }}>
++                    <p className="mb-3 text-slate-600">{fee.reference} · {money(fee.amount)}</p>
++                    <Field label="Bank transfer reference" error={form.errors.payment_reference || form.errors.fee}>
++                        <input className="input" value={form.data.payment_reference} onChange={(e) => form.setData('payment_reference', e.target.value)} />
++                    </Field>
++                    <button className="btn-primary mt-4 w-full" disabled={form.processing}>Mark as paid</button>
++                </form>
++            )}
++        </Modal>
++    );
++}
++
++export default function Show({ centre, fees, teachers, cohorts, packages, audit }) {
++    const [paying, setPaying] = useState(null);
++    const [panel, setPanel] = useState(null); // 'status' | 'renew' | 'fee'
++    const status = useForm({ status: centre.stored_status, reason: '' });
++    const renew = useForm({ licence_package_id: centre.package?.id ?? packages[0]?.id ?? '' });
++    const fee = useForm({ licence_package_id: centre.package?.id ?? packages[0]?.id ?? '', due_date: new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10) });
++    const close = () => setPanel(null);
++
++    return (
++        <StaffLayout title={centre.name} actions={
++            <div className="flex flex-wrap gap-2">
++                <button className="btn-ghost btn-sm" onClick={() => setPanel('status')}>Change status</button>
++                <button className="btn-ghost btn-sm" onClick={() => setPanel('renew')}>Renew licence</button>
++                <Link href={route('admin.centres.edit', centre.id)} className="btn-sky btn-sm">Edit</Link>
++            </div>
++        }>
++            <Link href={route('admin.centres.index')} className="font-bold text-sky-600">← All centres</Link>
++            <div className="mt-2 flex flex-wrap items-center gap-3">
++                <span className="chip bg-white text-slate-600">{centre.code}</span>
++                <CentreStatus status={centre.status} />
++                {centre.expiry_warning && <span className="chip bg-amber-100 text-amber-800">⚠️ Licence ends in {centre.days_to_expiry} days</span>}
++            </div>
++
++            <div className="mt-6 grid gap-6 xl:grid-cols-3">
++                <section className="card xl:col-span-2">
++                    <h2 className="mb-4 text-xl font-extrabold">Details</h2>
++                    <dl className="grid gap-4 sm:grid-cols-3">
++                        <Detail label="Company">{centre.company_name}</Detail>
++                        <Detail label="SSM number">{centre.ssm_number}</Detail>
++                        <Detail label="Phone">{centre.phone}</Detail>
++                        <Detail label="Email">{centre.email}</Detail>
++                        <Detail label="Location">{[centre.city, centre.state].filter(Boolean).join(', ')}</Detail>
++                        <Detail label="Address">{centre.address}</Detail>
++                        <Detail label="Bank">{centre.bank_name}</Detail>
++                        <Detail label="Account holder">{centre.bank_account_name}</Detail>
++                        <Detail label="Account number">{centre.bank_account_masked}</Detail>
++                    </dl>
++                    {centre.notes && <p className="mt-4 rounded-xl bg-slate-50 p-3 text-sm text-slate-600">📝 {centre.notes}</p>}
++                </section>
++
++                <section className="card">
++                    <h2 className="mb-4 text-xl font-extrabold">Licence</h2>
++                    <dl className="grid grid-cols-2 gap-4">
++                        <Detail label="Package">{centre.package ? `${centre.package.name} (${money(centre.package.fee)})` : null}</Detail>
++                        <Detail label="Outstanding"><span className={centre.outstanding > 0 ? 'text-rose-600' : ''}>{money(centre.outstanding)}</span></Detail>
++                        <Detail label="Start">{day(centre.licence_start)}</Detail>
++                        <Detail label="End">{day(centre.licence_end)}</Detail>
++                    </dl>
++                    <div className="mt-5"><div className="label">Royalty per student</div><RoyaltyBar hq={centre.royalty_hq_percent} centre={centre.royalty_centre_percent} /></div>
++                    <div className="mt-5 border-t pt-4">
++                        <div className="label">Owner</div>
++                        {centre.owner ? (
++                            <>
++                                <div className="font-bold">{centre.owner.name}</div>
++                                <div className="text-sm text-slate-600">{centre.owner.email}{centre.owner.phone ? ` · ${centre.owner.phone}` : ''}</div>
++                                <button className="mt-2 text-sm font-bold text-sky-600" onClick={() => router.post(route('admin.centres.owner.password', centre.id), {}, { preserveScroll: true })}>Reset owner password</button>
++                            </>
++                        ) : <div className="text-slate-400">No owner yet. Add one with Edit.</div>}
++                    </div>
++                </section>
++            </div>
++
++            <section className="card mt-6">
++                <div className="mb-3 flex items-center justify-between">
++                    <h2 className="text-xl font-extrabold">Licence fees</h2>
++                    <button className="btn-ghost btn-sm" onClick={() => setPanel('fee')}>+ Issue fee</button>
++                </div>
++                {fees.length === 0 ? <Empty emoji="🧾">No fees issued.</Empty> : (
++                    <div className="overflow-x-auto">
++                        <table className="w-full text-left text-sm">
++                            <thead className="text-slate-500"><tr><th className="py-2">Reference</th><th>Description</th><th>Amount</th><th>Due</th><th>Status</th><th>Paid</th><th /></tr></thead>
++                            <tbody>
++                                {fees.map((f) => (
++                                    <tr key={f.id} className="border-t">
++                                        <td className="py-2 font-mono">{f.reference}</td><td>{f.description}</td><td className="font-bold">{money(f.amount)}</td><td>{day(f.due_date)}</td>
++                                        <td><FeeStatus status={f.status} /></td>
++                                        <td className="text-xs text-slate-500">{f.paid_at ? `${day(f.paid_at.slice(0, 10))} · ${f.paid_via} · ${f.payment_reference}` : ''}</td>
++                                        <td className="text-right">
++                                            {['unpaid', 'overdue'].includes(f.status) && (
++                                                <span className="flex justify-end gap-2">
++                                                    <button className="btn-primary btn-sm" onClick={() => setPaying(f)}>Mark paid</button>
++                                                    <button className="btn-ghost btn-sm" onClick={() => router.post(route('admin.fees.cancel', f.id), {}, { preserveScroll: true })}>Cancel</button>
++                                                </span>
++                                            )}
++                                        </td>
++                                    </tr>
++                                ))}
++                            </tbody>
++                        </table>
++                    </div>
++                )}
++            </section>
++
++            <div className="mt-6 grid gap-6 lg:grid-cols-2">
++                <section className="card">
++                    <div className="mb-3 flex items-center justify-between">
++                        <h2 className="text-xl font-extrabold">Teachers ({teachers.length})</h2>
++                        <Link href={route('manage.teachers.index', { centre: centre.id })} className="btn-ghost btn-sm">Manage</Link>
++                    </div>
++                    {teachers.length === 0 ? <Empty emoji="👩‍🏫">No teachers yet.</Empty> : (
++                        <ul className="divide-y">{teachers.map((t) => (
++                            <li key={t.id} className="flex justify-between py-2"><span className="font-semibold">{t.name}</span><span className="text-sm text-slate-500">{t.is_active ? t.email : 'Disabled'}</span></li>
++                        ))}</ul>
++                    )}
++                </section>
++                <section className="card">
++                    <div className="mb-3 flex items-center justify-between">
++                        <h2 className="text-xl font-extrabold">Cohorts ({cohorts.length})</h2>
++                        <Link href={route('manage.cohorts.index', { centre: centre.id })} className="btn-ghost btn-sm">Manage</Link>
++                    </div>
++                    {cohorts.length === 0 ? <Empty emoji="🗓️">No cohorts yet.</Empty> : (
++                        <ul className="divide-y">{cohorts.map((c) => (
++                            <li key={c.id} className="flex items-center justify-between py-2"><span className="font-semibold">{c.name}</span><span className="flex items-center gap-2 text-sm text-slate-500">{c.teachers_count} teachers <CohortStatus status={c.status} /></span></li>
++                        ))}</ul>
++                    )}
++                </section>
++            </div>
++
++            <section className="card mt-6">
++                <h2 className="mb-3 text-xl font-extrabold">Change history</h2>
++                {audit.length === 0 ? <Empty emoji="📜">No changes recorded yet.</Empty> : (
++                    <ul className="divide-y text-sm">{audit.map((a) => (
++                        <li key={a.id} className="flex flex-wrap justify-between gap-2 py-2">
++                            <span><b>{a.action.replace('centre.', '').replace('_', ' ')}</b> {a.changes && <span className="text-slate-500">{Object.entries(a.changes).map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · ')}</span>}</span>
++                            <span className="text-slate-400">{a.user?.name ?? 'System'} · {new Date(a.created_at).toLocaleString('en-MY')}</span>
++                        </li>
++                    ))}</ul>
++                )}
++            </section>
++
++            <MarkPaid fee={paying} onClose={() => setPaying(null)} />
++
++            <Modal open={panel === 'status'} onClose={close} title="Change centre status">
++                <form onSubmit={(e) => { e.preventDefault(); status.post(route('admin.centres.status', centre.id), { onSuccess: close, preserveScroll: true }); }}>
++                    <div className="grid grid-cols-2 gap-2">
++                        {['pending', 'active', 'suspended', 'terminated'].map((s) => (
++                            <button type="button" key={s} onClick={() => status.setData('status', s)} className={`rounded-xl border-2 p-3 font-bold capitalize ${status.data.status === s ? 'border-sky-500 bg-sky-50' : 'border-slate-100'}`}>{s}</button>
++                        ))}
++                    </div>
++                    <Field label="Reason (saved in the change history)" className="mt-4"><input className="input" value={status.data.reason} onChange={(e) => status.setData('reason', e.target.value)} /></Field>
++                    <p className="mt-2 text-xs text-slate-500">An active centre shows as Expired automatically once its licence end date passes.</p>
++                    <button className="btn-primary mt-4 w-full" disabled={status.processing}>Save status</button>
++                </form>
++            </Modal>
++
++            <Modal open={panel === 'renew'} onClose={close} title="Renew licence">
++                <form onSubmit={(e) => { e.preventDefault(); renew.post(route('admin.centres.renew', centre.id), { onSuccess: close, preserveScroll: true }); }}>
++                    <p className="mb-3 text-slate-600">Extends the licence by the package length (from the current end date if it hasn't passed yet) and issues the renewal fee.</p>
++                    <Field label="Package" error={renew.errors.licence_package_id}>
++                        <select className="input" value={renew.data.licence_package_id} onChange={(e) => renew.setData('licence_package_id', e.target.value)}>
++                            {packages.map((p) => <option key={p.id} value={p.id}>{p.name} · {money(p.fee_cents / 100)} · {p.duration_months} months</option>)}
++                        </select>
++                    </Field>
++                    <button className="btn-primary mt-4 w-full" disabled={renew.processing}>Renew and issue fee</button>
++                </form>
++            </Modal>
++
++            <Modal open={panel === 'fee'} onClose={close} title="Issue licence fee">
++                <form onSubmit={(e) => { e.preventDefault(); fee.post(route('admin.centres.fees.store', centre.id), { onSuccess: close, preserveScroll: true }); }}>
++                    <Field label="Package" error={fee.errors.licence_package_id}>
++                        <select className="input" value={fee.data.licence_package_id} onChange={(e) => fee.setData('licence_package_id', e.target.value)}>
++                            {packages.map((p) => <option key={p.id} value={p.id}>{p.name} · {money(p.fee_cents / 100)}</option>)}
++                        </select>
++                    </Field>
++                    <Field label="Due date" error={fee.errors.due_date} className="mt-4"><input type="date" className="input" value={fee.data.due_date} onChange={(e) => fee.setData('due_date', e.target.value)} /></Field>
++                    <button className="btn-primary mt-4 w-full" disabled={fee.processing}>Issue fee</button>
++                </form>
++            </Modal>
++        </StaffLayout>
++    );
++}
+diff --git a/resources/js/Pages/Admin/Dashboard.jsx b/resources/js/Pages/Admin/Dashboard.jsx
+index 5f4c9f6..017360b 100644
+--- a/resources/js/Pages/Admin/Dashboard.jsx
++++ b/resources/js/Pages/Admin/Dashboard.jsx
+@@ -5,6 +5,12 @@ import { rm, Stat } from '../../Components/ui';
+ export default function Dashboard({ stats, pointsPerRm }) {
+     return (
+         <AdminLayout title="Overview">
++            <div className="mb-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
++                <Stat label="Active centres" value={stats.centres_active} sub={`${stats.centres_pending} pending setup`} emoji="🏫" tone="brand" />
++                <Stat label="Licences ending soon" value={stats.centres_expiring} sub="within 60 days" emoji="⏳" tone="coin" />
++                <Stat label="Licence fees unpaid" value={rm(stats.licence_outstanding)} emoji="🧾" tone="berry" />
++                <Stat label="Teachers & cohorts" value={<Link href={route('manage.teachers.index')} className="underline">Manage</Link>} emoji="👩‍🏫" tone="grape" />
++            </div>
+             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                 <Stat label="Parents" value={stats.parents} emoji="👨‍👩‍👧" tone="sky" />
+                 <Stat label="Children" value={stats.children} emoji="🧒" tone="grape" />
+diff --git a/resources/js/Pages/Admin/LicencePackages.jsx b/resources/js/Pages/Admin/LicencePackages.jsx
+new file mode 100644
+index 0000000..1a0f408
+--- /dev/null
++++ b/resources/js/Pages/Admin/LicencePackages.jsx
+@@ -0,0 +1,49 @@
++import { useForm } from '@inertiajs/react';
++import StaffLayout from '../../Layouts/StaffLayout';
++import { Field } from '../../Components/staff';
++
++function PackageForm({ pkg }) {
++    const form = useForm({
++        name: pkg?.name ?? '', fee: pkg ? (pkg.fee_cents / 100).toFixed(2) : '', duration_months: pkg?.duration_months ?? 12,
++        max_students: pkg?.max_students ?? '', description: pkg?.description ?? '', features: pkg?.features ?? [], is_active: pkg?.is_active ?? true,
++    });
++    const submit = (e) => {
++        e.preventDefault();
++        pkg ? form.put(route('admin.packages.update', pkg.id), { preserveScroll: true }) : form.post(route('admin.packages.store'), { preserveScroll: true, onSuccess: () => form.reset() });
++    };
++    const e = form.errors;
++    return (
++        <form onSubmit={submit} className="card">
++            <div className="mb-3 flex items-center justify-between">
++                <h2 className="text-xl font-extrabold">{pkg ? pkg.name : 'New package'}</h2>
++                {pkg && <span className="chip bg-slate-100">{pkg.centres_count} {pkg.centres_count === 1 ? 'centre' : 'centres'}</span>}
++            </div>
++            <div className="grid gap-3 sm:grid-cols-2">
++                <Field label="Name" error={e.name}><input className="input" value={form.data.name} onChange={(ev) => form.setData('name', ev.target.value)} /></Field>
++                <Field label="Licence fee (RM)" error={e.fee}><input type="number" step="0.01" className="input" value={form.data.fee} onChange={(ev) => form.setData('fee', ev.target.value)} /></Field>
++                <Field label="Licence length (months)" error={e.duration_months}><input type="number" className="input" value={form.data.duration_months} onChange={(ev) => form.setData('duration_months', ev.target.value)} /></Field>
++                <Field label="Max students (empty = unlimited)" error={e.max_students}><input type="number" className="input" value={form.data.max_students ?? ''} onChange={(ev) => form.setData('max_students', ev.target.value)} /></Field>
++                <Field label="Description" className="sm:col-span-2"><input className="input" value={form.data.description ?? ''} onChange={(ev) => form.setData('description', ev.target.value)} /></Field>
++                <Field label="What's included (one per line)" className="sm:col-span-2">
++                    <textarea className="input" rows="3" value={form.data.features.join('\n')} onChange={(ev) => form.setData('features', ev.target.value.split('\n').filter((x) => x.trim()))} />
++                </Field>
++            </div>
++            <div className="mt-3 flex items-center justify-between">
++                <label className="flex items-center gap-2 font-bold"><input type="checkbox" checked={form.data.is_active} onChange={(ev) => form.setData('is_active', ev.target.checked)} /> Available for new centres</label>
++                <button className="btn-primary btn-sm" disabled={form.processing}>{pkg ? 'Save' : 'Add package'}</button>
++            </div>
++        </form>
++    );
++}
++
++export default function LicencePackages({ packages }) {
++    return (
++        <StaffLayout title="Licence packages">
++            <p className="mb-4 text-slate-600">The packages licensees buy. Changing a price only affects fees issued from now on.</p>
++            <div className="grid gap-6 xl:grid-cols-2">
++                {packages.map((p) => <PackageForm key={p.id} pkg={p} />)}
++                <PackageForm />
++            </div>
++        </StaffLayout>
++    );
++}
+diff --git a/resources/js/Pages/Auth/Login.jsx b/resources/js/Pages/Auth/Login.jsx
+index 638aba5..c3160e9 100644
+--- a/resources/js/Pages/Auth/Login.jsx
++++ b/resources/js/Pages/Auth/Login.jsx
+@@ -6,7 +6,7 @@ import { FloatingBg, Flash, Logo, Mubin } from '../../Components/ui';
+ const roles = [
+     ['kid', '🎮', 'Children'],
+     ['parent', '👨‍👩‍👧', 'Parents'],
+-    ['admin', '🛡️', 'Admin'],
++    ['admin', '🏫', 'Centre & HQ'],
+ ];
+ 
+ export default function Login({ as }) {
+@@ -56,7 +56,7 @@ export default function Login({ as }) {
+                             <motion.form key="adult" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}
+                                 onSubmit={(e) => { e.preventDefault(); adult.post('/login'); }}>
+                                 <label className="label" htmlFor="email">Email address</label>
+-                                <input id="email" type="email" className="input" placeholder={role === 'admin' ? 'admin@moneysmartkids.com' : 'parent@example.com'}
++                                <input id="email" type="email" className="input" placeholder={role === 'admin' ? 'you@yourcentre.com' : 'parent@example.com'}
+                                     value={adult.data.email} onChange={(e) => adult.setData('email', e.target.value)} autoComplete="email" />
+                                 <label className="label mt-4" htmlFor="password">Password</label>
+                                 <input id="password" type="password" className="input" value={adult.data.password}
+diff --git a/resources/js/Pages/Centre/Dashboard.jsx b/resources/js/Pages/Centre/Dashboard.jsx
+new file mode 100644
+index 0000000..7b16aae
+--- /dev/null
++++ b/resources/js/Pages/Centre/Dashboard.jsx
+@@ -0,0 +1,98 @@
++import { Link, router } from '@inertiajs/react';
++import StaffLayout from '../../Layouts/StaffLayout';
++import { CentreStatus, CohortStatus, Detail, day, FeeStatus, money, RoyaltyBar } from '../../Components/staff';
++import { Empty, Mubin } from '../../Components/ui';
++
++export default function Dashboard({ centres, centre, fees, cohorts }) {
++    if (!centre) {
++        return (
++            <StaffLayout title="My centre">
++                <div className="card flex flex-col items-center gap-4 text-center">
++                    <Mubin size={160} />
++                    <p className="text-lg font-bold">Your centre hasn't been linked to this account yet.</p>
++                    <p className="text-slate-600">Money Smart Kids HQ will set it up. Please contact HQ if this takes longer than expected.</p>
++                </div>
++            </StaffLayout>
++        );
++    }
++    const unpaid = fees.filter((f) => ['unpaid', 'overdue'].includes(f.status));
++    return (
++        <StaffLayout title={centre.name} actions={centres.length > 1 && (
++            <select className="input w-auto py-2" value={centre.id} onChange={(e) => router.get(route('centre.dashboard'), { centre: e.target.value })}>
++                {centres.map((c) => <option key={c.id} value={c.id}>{c.code} · {c.name}</option>)}
++            </select>
++        )}>
++            <div className="mb-6 flex flex-wrap items-center gap-3">
++                <span className="chip bg-white text-slate-600">{centre.code}</span>
++                <CentreStatus status={centre.status} />
++                {centre.expiry_warning && <span className="chip bg-amber-100 text-amber-800">⚠️ Your licence ends in {centre.days_to_expiry} days. HQ will contact you about renewal.</span>}
++                {centre.status === 'pending' && <span className="chip bg-amber-100 text-amber-800">Pay your licence fee below to activate your centre.</span>}
++            </div>
++
++            {unpaid.length > 0 && (
++                <section className="mb-6 rounded-3xl border-2 border-amber-200 bg-amber-50 p-5">
++                    <h2 className="mb-3 text-xl font-extrabold">Licence fee to pay</h2>
++                    {unpaid.map((f) => (
++                        <div key={f.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white p-4">
++                            <div><div className="font-bold">{f.description}</div><div className="text-sm text-slate-500">{f.reference} · due {day(f.due_date)} <FeeStatus status={f.status} /></div></div>
++                            <div className="flex items-center gap-3">
++                                <span className="font-display text-2xl font-extrabold">{money(f.amount)}</span>
++                                <button className="btn-primary btn-sm" onClick={() => router.post(route('centre.fees.pay', f.id))}>Pay now</button>
++                            </div>
++                        </div>
++                    ))}
++                    <p className="mt-2 text-sm text-amber-800">Paying by bank transfer instead? Send the reference to HQ and they will mark it paid.</p>
++                </section>
++            )}
++
++            <div className="grid gap-6 lg:grid-cols-3">
++                <section className="card lg:col-span-2">
++                    <h2 className="mb-4 text-xl font-extrabold">Licence</h2>
++                    <dl className="grid gap-4 sm:grid-cols-3">
++                        <Detail label="Package">{centre.package_detail?.name}</Detail>
++                        <Detail label="Licence period">{centre.licence_start ? `${day(centre.licence_start)} – ${day(centre.licence_end)}` : 'Starts when the fee is paid'}</Detail>
++                        <Detail label="Student limit">{centre.package_detail ? (centre.package_detail.max_students ?? 'Unlimited') : null}</Detail>
++                        <Detail label="Company">{centre.company_name}</Detail>
++                        <Detail label="SSM number">{centre.ssm_number}</Detail>
++                        <Detail label="Address">{centre.address}</Detail>
++                    </dl>
++                    {centre.package_detail?.features?.length > 0 && (
++                        <ul className="mt-4 grid gap-1 sm:grid-cols-2">{centre.package_detail.features.map((f) => <li key={f} className="font-semibold text-slate-700">✅ {f}</li>)}</ul>
++                    )}
++                </section>
++                <section className="card">
++                    <h2 className="mb-2 text-xl font-extrabold">Royalty per student</h2>
++                    <p className="mb-4 text-sm text-slate-600">How each student's monthly or yearly fee is shared between HQ and your centre.</p>
++                    <RoyaltyBar hq={centre.royalty_hq_percent} centre={centre.royalty_centre_percent} />
++                    <p className="mt-4 text-sm text-slate-600">Example: on a RM120 monthly fee your centre receives <b>{money(120 * centre.royalty_centre_percent / 100)}</b>.</p>
++                </section>
++            </div>
++
++            <div className="mt-6 grid gap-6 lg:grid-cols-2">
++                <section className="card">
++                    <div className="mb-3 flex items-center justify-between">
++                        <h2 className="text-xl font-extrabold">Cohorts</h2>
++                        <Link href={route('manage.cohorts.index')} className="btn-ghost btn-sm">Manage</Link>
++                    </div>
++                    {cohorts.length === 0 ? <Empty emoji="🗓️">No cohorts yet.</Empty> : (
++                        <ul className="divide-y">{cohorts.map((c) => (
++                            <li key={c.id} className="flex items-center justify-between py-2"><span className="font-semibold">{c.name}</span><span className="flex items-center gap-2 text-sm text-slate-500">{c.teachers_count} teachers <CohortStatus status={c.status} /></span></li>
++                        ))}</ul>
++                    )}
++                </section>
++                <section className="card">
++                    <div className="mb-3 flex items-center justify-between">
++                        <h2 className="text-xl font-extrabold">Teachers ({centre.teachers_count})</h2>
++                        <Link href={route('manage.teachers.index')} className="btn-ghost btn-sm">Manage</Link>
++                    </div>
++                    <h3 className="mb-2 mt-4 font-extrabold">Payment history</h3>
++                    {fees.filter((f) => f.status === 'paid').length === 0 ? <p className="text-sm text-slate-500">No payments yet.</p> : (
++                        <ul className="divide-y text-sm">{fees.filter((f) => f.status === 'paid').map((f) => (
++                            <li key={f.id} className="flex justify-between py-2"><span>{f.reference} · {f.description}</span><span className="font-bold">{money(f.amount)}</span></li>
++                        ))}</ul>
++                    )}
++                </section>
++            </div>
++        </StaffLayout>
++    );
++}
+diff --git a/resources/js/Pages/Manage/Cohorts.jsx b/resources/js/Pages/Manage/Cohorts.jsx
+new file mode 100644
+index 0000000..ca382c8
+--- /dev/null
++++ b/resources/js/Pages/Manage/Cohorts.jsx
+@@ -0,0 +1,113 @@
++import { useState } from 'react';
++import { router, useForm, usePage } from '@inertiajs/react';
++import StaffLayout from '../../Layouts/StaffLayout';
++import { CohortStatus, Field, FilterSelect } from '../../Components/staff';
++import { Empty, Modal } from '../../Components/ui';
++
++const thisMonth = () => new Date().toISOString().slice(0, 7);
++
++function CohortForm({ cohort, centres, teachers, tiers, defaultCentre, onClose }) {
++    const form = useForm({
++        centre_id: cohort?.centre.id ?? defaultCentre ?? centres[0]?.id ?? '',
++        name: cohort?.name ?? '', intake_month: cohort?.intake_month ?? thisMonth(), age_group: cohort?.age_group ?? Object.keys(tiers)[0],
++        capacity: cohort?.capacity ?? '', status: cohort?.status ?? 'planned', notes: cohort?.notes ?? '',
++        teacher_ids: cohort?.teachers.map((t) => t.id) ?? [], lead_teacher_id: cohort?.teachers.find((t) => t.role === 'lead')?.id ?? '',
++    });
++    const centreTeachers = teachers.filter((t) => String(t.centre_id) === String(form.data.centre_id));
++    const toggle = (id) => form.setData('teacher_ids', form.data.teacher_ids.includes(id) ? form.data.teacher_ids.filter((x) => x !== id) : [...form.data.teacher_ids, id]);
++    const submit = (e) => {
++        e.preventDefault();
++        const opts = { onSuccess: onClose, preserveScroll: true };
++        cohort ? form.put(route('manage.cohorts.update', cohort.id), opts) : form.post(route('manage.cohorts.store'), opts);
++    };
++    const e = form.errors;
++    return (
++        <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
++            {!cohort && centres.length > 1 && (
++                <Field label="Centre" error={e.centre_id} className="sm:col-span-2">
++                    <select className="input" value={form.data.centre_id} onChange={(ev) => form.setData({ ...form.data, centre_id: ev.target.value, teacher_ids: [], lead_teacher_id: '' })}>
++                        {centres.map((c) => <option key={c.id} value={c.id}>{c.code} · {c.name}</option>)}
++                    </select>
++                </Field>
++            )}
++            <Field label="Intake month" error={e.intake_month}><input type="month" className="input" value={form.data.intake_month} onChange={(ev) => form.setData('intake_month', ev.target.value)} /></Field>
++            <Field label="Age group" error={e.age_group}>
++                <select className="input" value={form.data.age_group} onChange={(ev) => form.setData('age_group', ev.target.value)}>
++                    {Object.entries(tiers).map(([k, t]) => <option key={k} value={k}>{t.name} ({t.ages})</option>)}
++                </select>
++            </Field>
++            <Field label="Name (optional)" hint="Leave empty to name it by month and age group." className="sm:col-span-2"><input className="input" value={form.data.name} onChange={(ev) => form.setData('name', ev.target.value)} /></Field>
++            <Field label="Capacity" error={e.capacity}><input type="number" className="input" value={form.data.capacity ?? ''} onChange={(ev) => form.setData('capacity', ev.target.value)} /></Field>
++            <Field label="Status" error={e.status}>
++                <select className="input" value={form.data.status} onChange={(ev) => form.setData('status', ev.target.value)}>
++                    <option value="planned">Planned</option><option value="active">Active</option><option value="completed">Completed</option>
++                </select>
++            </Field>
++            <div className="sm:col-span-2">
++                <div className="label">Teachers</div>
++                {centreTeachers.length === 0 ? <p className="text-sm text-slate-500">No active teachers at this centre yet.</p> : (
++                    <div className="space-y-1">
++                        {centreTeachers.map((t) => (
++                            <div key={t.id} className="flex items-center justify-between rounded-lg px-2 py-1 hover:bg-slate-50">
++                                <label className="flex items-center gap-2"><input type="checkbox" checked={form.data.teacher_ids.includes(t.id)} onChange={() => toggle(t.id)} /> {t.name}</label>
++                                {form.data.teacher_ids.includes(t.id) && (
++                                    <label className="flex items-center gap-1 text-sm text-slate-500"><input type="radio" name="lead" checked={String(form.data.lead_teacher_id) === String(t.id)} onChange={() => form.setData('lead_teacher_id', t.id)} /> Lead</label>
++                                )}
++                            </div>
++                        ))}
++                    </div>
++                )}
++            </div>
++            <Field label="Notes" className="sm:col-span-2"><textarea className="input" rows="2" value={form.data.notes ?? ''} onChange={(ev) => form.setData('notes', ev.target.value)} /></Field>
++            <button className="btn-primary sm:col-span-2" disabled={form.processing}>{cohort ? 'Save cohort' : 'Create cohort'}</button>
++        </form>
++    );
++}
++
++export default function Cohorts({ cohorts, centres, teachers, tiers, filterCentre }) {
++    const { auth } = usePage().props;
++    const [editing, setEditing] = useState(null);
++    const byMonth = cohorts.reduce((acc, c) => { (acc[c.intake_month] ||= []).push(c); return acc; }, {});
++    const monthLabel = (ym) => new Date(ym + '-01T00:00:00').toLocaleDateString('en-MY', { month: 'long', year: 'numeric' });
++
++    return (
++        <StaffLayout title="Cohorts" actions={centres.length > 0 && <button className="btn-primary btn-sm" onClick={() => setEditing('new')}>+ New cohort</button>}>
++            <p className="mb-4 text-slate-600">A cohort is one intake month and age group at a centre. New students join the cohort for the month they start.</p>
++            {centres.length > 1 && (
++                <div className="mb-4"><FilterSelect value={filterCentre} options={centres} onChange={(id) => router.get(route('manage.cohorts.index'), id ? { centre: id } : {}, { preserveState: true })} /></div>
++            )}
++            {centres.length === 0 && <Empty emoji="🏫">{auth.user.role === 'licensee' ? 'Your centre has not been set up yet. Please contact HQ.' : 'Create a centre first.'}</Empty>}
++            {centres.length > 0 && cohorts.length === 0 && <Empty emoji="🗓️">No cohorts yet. Create one for this month's intake.</Empty>}
++            {Object.entries(byMonth).map(([ym, list]) => (
++                <section key={ym} className="mb-6">
++                    <h2 className="mb-3 text-xl font-extrabold">{monthLabel(ym)}</h2>
++                    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
++                        {list.map((c) => (
++                            <div key={c.id} className="card">
++                                <div className="flex items-start justify-between gap-2">
++                                    <div>
++                                        <div className="font-display text-lg font-extrabold">{tiers[c.age_group]?.emoji} {c.name}</div>
++                                        {centres.length > 1 && <div className="text-sm text-slate-500">{c.centre.code} · {c.centre.name}</div>}
++                                    </div>
++                                    <CohortStatus status={c.status} />
++                                </div>
++                                <div className="mt-3 text-sm text-slate-600">
++                                    <div>👩‍🏫 {c.teachers.length ? c.teachers.map((t) => t.name + (t.role === 'lead' ? ' (lead)' : '')).join(', ') : 'No teachers yet'}</div>
++                                    <div>👥 Capacity: {c.capacity ?? 'not set'}</div>
++                                    {c.notes && <div className="mt-1 italic">{c.notes}</div>}
++                                </div>
++                                <div className="mt-4 flex gap-2">
++                                    <button className="btn-ghost btn-sm" onClick={() => setEditing(c)}>Edit</button>
++                                    <button className="btn-sm btn bg-rose-50 text-rose-600" onClick={() => { if (window.confirm(`Delete ${c.name}?`)) router.delete(route('manage.cohorts.destroy', c.id), { preserveScroll: true }); }}>Delete</button>
++                                </div>
++                            </div>
++                        ))}
++                    </div>
++                </section>
++            ))}
++            <Modal open={!!editing} onClose={() => setEditing(null)} title={editing === 'new' ? 'New cohort' : 'Edit cohort'}>
++                {editing && <CohortForm cohort={editing === 'new' ? null : editing} centres={centres} teachers={teachers} tiers={tiers} defaultCentre={filterCentre} onClose={() => setEditing(null)} />}
++            </Modal>
++        </StaffLayout>
++    );
++}
+diff --git a/resources/js/Pages/Manage/Teachers.jsx b/resources/js/Pages/Manage/Teachers.jsx
+new file mode 100644
+index 0000000..f0828ac
+--- /dev/null
++++ b/resources/js/Pages/Manage/Teachers.jsx
+@@ -0,0 +1,107 @@
++import { useState } from 'react';
++import { router, useForm, usePage } from '@inertiajs/react';
++import StaffLayout from '../../Layouts/StaffLayout';
++import { Field, FilterSelect } from '../../Components/staff';
++import { Empty, Modal } from '../../Components/ui';
++
++function TeacherForm({ teacher, centres, defaultCentre, onClose }) {
++    const form = useForm({ name: teacher?.name ?? '', email: teacher?.email ?? '', phone: teacher?.phone ?? '', centre_id: teacher?.centre?.id ?? defaultCentre ?? centres[0]?.id ?? '' });
++    const submit = (e) => {
++        e.preventDefault();
++        const opts = { onSuccess: onClose, preserveScroll: true };
++        teacher ? form.put(route('manage.teachers.update', teacher.id), opts) : form.post(route('manage.teachers.store'), opts);
++    };
++    return (
++        <form onSubmit={submit} className="space-y-3">
++            <Field label="Full name" error={form.errors.name}><input className="input" value={form.data.name} onChange={(e) => form.setData('name', e.target.value)} /></Field>
++            <Field label="Email (their login)" error={form.errors.email}><input type="email" className="input" value={form.data.email} onChange={(e) => form.setData('email', e.target.value)} /></Field>
++            <Field label="Phone" error={form.errors.phone}><input className="input" value={form.data.phone ?? ''} onChange={(e) => form.setData('phone', e.target.value)} /></Field>
++            {centres.length > 1 && (
++                <Field label="Centre" error={form.errors.centre_id} hint={teacher ? 'Moving a teacher to another centre removes their current cohorts.' : null}>
++                    <select className="input" value={form.data.centre_id} onChange={(e) => form.setData('centre_id', e.target.value)}>
++                        {centres.map((c) => <option key={c.id} value={c.id}>{c.code} · {c.name}</option>)}
++                    </select>
++                </Field>
++            )}
++            {!teacher && <p className="text-sm text-slate-500">A temporary password is shown once after saving. The teacher must change it at first login.</p>}
++            <button className="btn-primary w-full" disabled={form.processing}>{teacher ? 'Save' : 'Add teacher'}</button>
++        </form>
++    );
++}
++
++function Assign({ teacher, cohorts, modules, onClose }) {
++    const form = useForm({ cohort_ids: teacher.cohort_ids, module_ids: teacher.module_ids });
++    const toggle = (key, id) => form.setData(key, form.data[key].includes(id) ? form.data[key].filter((x) => x !== id) : [...form.data[key], id]);
++    const mine = cohorts.filter((c) => c.centre_id === teacher.centre?.id);
++    return (
++        <form onSubmit={(e) => { e.preventDefault(); form.put(route('manage.teachers.assign', teacher.id), { onSuccess: onClose, preserveScroll: true }); }}>
++            <div className="label">Cohorts at {teacher.centre?.name}</div>
++            {mine.length === 0 ? <p className="mb-4 text-sm text-slate-500">This centre has no cohorts yet.</p> : (
++                <div className="mb-4 max-h-48 space-y-1 overflow-y-auto">
++                    {mine.map((c) => (
++                        <label key={c.id} className="flex items-center gap-2 rounded-lg px-2 py-1 hover:bg-slate-50"><input type="checkbox" checked={form.data.cohort_ids.includes(c.id)} onChange={() => toggle('cohort_ids', c.id)} /> {c.name}</label>
++                    ))}
++                </div>
++            )}
++            <div className="label">Learning modules they teach</div>
++            <div className="grid max-h-56 gap-1 overflow-y-auto sm:grid-cols-2">
++                {modules.map((m) => (
++                    <label key={m.id} className="flex items-center gap-2 rounded-lg px-2 py-1 hover:bg-slate-50"><input type="checkbox" checked={form.data.module_ids.includes(m.id)} onChange={() => toggle('module_ids', m.id)} /> {m.emoji} {m.number}. {m.title}</label>
++                ))}
++            </div>
++            {Object.keys(form.errors).length > 0 && <p className="mt-2 text-sm font-bold text-rose-500">Some choices weren't valid for this teacher's centre.</p>}
++            <button className="btn-primary mt-4 w-full" disabled={form.processing}>Save assignments</button>
++        </form>
++    );
++}
++
++export default function Teachers({ teachers, centres, cohorts, modules, filterCentre }) {
++    const { auth } = usePage().props;
++    const [editing, setEditing] = useState(null); // teacher | 'new'
++    const [assigning, setAssigning] = useState(null);
++    const cohortName = Object.fromEntries(cohorts.map((c) => [c.id, c.name]));
++    const moduleName = Object.fromEntries(modules.map((m) => [m.id, `${m.emoji} ${m.number}`]));
++    const canAdd = centres.length > 0;
++
++    return (
++        <StaffLayout title="Teachers" actions={canAdd && <button className="btn-primary btn-sm" onClick={() => setEditing('new')}>+ Add teacher</button>}>
++            {centres.length > 1 && (
++                <div className="mb-4"><FilterSelect value={filterCentre} options={centres} onChange={(id) => router.get(route('manage.teachers.index'), id ? { centre: id } : {}, { preserveState: true })} /></div>
++            )}
++            {!canAdd && <Empty emoji="🏫">{auth.user.role === 'licensee' ? 'Your centre has not been set up yet. Please contact HQ.' : 'Create a centre first.'}</Empty>}
++            {canAdd && teachers.length === 0 && <Empty emoji="👩‍🏫">No teachers yet. Add your first teacher.</Empty>}
++            {teachers.length > 0 && (
++                <div className="card overflow-x-auto p-0">
++                    <table className="w-full text-left text-sm">
++                        <thead className="bg-slate-50 text-slate-500"><tr><th className="p-3">Teacher</th>{centres.length > 1 && <th>Centre</th>}<th>Cohorts</th><th>Modules</th><th>Last login</th><th /></tr></thead>
++                        <tbody>
++                            {teachers.map((t) => (
++                                <tr key={t.id} className={`border-t ${t.is_active ? '' : 'bg-slate-50 text-slate-400'}`}>
++                                    <td className="p-3"><div className="font-bold">{t.name} {!t.is_active && <span className="chip ml-1 bg-slate-200 text-slate-600">Disabled</span>}</div><div className="text-xs">{t.email}{t.phone ? ` · ${t.phone}` : ''}</div></td>
++                                    {centres.length > 1 && <td>{t.centre?.code}</td>}
++                                    <td>{t.cohort_ids.length ? t.cohort_ids.map((id) => cohortName[id]).join(', ') : '—'}</td>
++                                    <td>{t.module_ids.length ? t.module_ids.map((id) => moduleName[id]).join(' ') : '—'}</td>
++                                    <td>{t.last_login_at ? new Date(t.last_login_at).toLocaleDateString('en-MY') : 'Never'}</td>
++                                    <td className="p-3 text-right">
++                                        <div className="flex flex-wrap justify-end gap-1">
++                                            <button className="btn-ghost btn-sm" onClick={() => setAssigning(t)} disabled={!t.is_active}>Assign</button>
++                                            <button className="btn-ghost btn-sm" onClick={() => setEditing(t)}>Edit</button>
++                                            <button className="btn-ghost btn-sm" onClick={() => router.post(route('manage.teachers.password', t.id), {}, { preserveScroll: true })}>Reset password</button>
++                                            <button className={`btn-sm btn ${t.is_active ? 'bg-rose-50 text-rose-600' : 'bg-emerald-50 text-emerald-700'}`} onClick={() => router.post(route('manage.teachers.toggle', t.id), {}, { preserveScroll: true })}>{t.is_active ? 'Disable' : 'Enable'}</button>
++                                        </div>
++                                    </td>
++                                </tr>
++                            ))}
++                        </tbody>
++                    </table>
++                </div>
++            )}
++            <Modal open={!!editing} onClose={() => setEditing(null)} title={editing === 'new' ? 'Add teacher' : 'Edit teacher'}>
++                {editing && <TeacherForm teacher={editing === 'new' ? null : editing} centres={centres} defaultCentre={filterCentre} onClose={() => setEditing(null)} />}
++            </Modal>
++            <Modal open={!!assigning} onClose={() => setAssigning(null)} title={assigning ? `Assign ${assigning.name}` : ''}>
++                {assigning && <Assign teacher={assigning} cohorts={cohorts} modules={modules} onClose={() => setAssigning(null)} />}
++            </Modal>
++        </StaffLayout>
++    );
++}
+diff --git a/resources/js/Pages/Parent/SimulatedPayment.jsx b/resources/js/Pages/Parent/SimulatedPayment.jsx
+index 09c4dbd..c9b2ce0 100644
+--- a/resources/js/Pages/Parent/SimulatedPayment.jsx
++++ b/resources/js/Pages/Parent/SimulatedPayment.jsx
+@@ -1,18 +1,18 @@
+ import { Head, router } from '@inertiajs/react';
+ import { Pop } from '../../Components/ui';
+ 
+-export default function SimulatedPayment({ payment, plan }) {
++export default function SimulatedPayment({ payment, cancelUrl }) {
+     return (
+         <div className="grid min-h-screen place-items-center bg-slate-100 p-5">
+             <Head title="Test payment" />
+             <Pop className="card w-full max-w-md text-center">
+                 <div className="chip mb-3 bg-amber-100 text-amber-800">TEST MODE — no real money</div>
+                 <h1 className="text-3xl font-extrabold">Simulated FPX payment</h1>
+-                <p className="mt-2 text-slate-600">{plan.name} plan</p>
++                <p className="mt-2 text-slate-600">{payment.description}</p>
+                 <div className="my-6 font-display text-5xl font-extrabold">RM{(payment.amount_cents / 100).toFixed(2)}</div>
+                 <p className="mb-6 text-sm text-slate-500">This page stands in for the payment gateway until Billplz (or another FPX provider) is connected.</p>
+-                <button className="btn-primary w-full" onClick={() => router.post(route('payments.simulated.confirm', [payment.id, plan.id]))}>Pay now</button>
+-                <button className="btn-ghost mt-3 w-full" onClick={() => router.visit(route('parent.billing'))}>Cancel</button>
++                <button className="btn-primary w-full" onClick={() => router.post(route('payments.simulated.confirm', payment.id))}>Pay now</button>
++                <button className="btn-ghost mt-3 w-full" onClick={() => router.visit(cancelUrl)}>Cancel</button>
+             </Pop>
+         </div>
+     );
+diff --git a/resources/js/Pages/Teacher/Dashboard.jsx b/resources/js/Pages/Teacher/Dashboard.jsx
+new file mode 100644
+index 0000000..1bc7dff
+--- /dev/null
++++ b/resources/js/Pages/Teacher/Dashboard.jsx
+@@ -0,0 +1,39 @@
++import StaffLayout from '../../Layouts/StaffLayout';
++import { CohortStatus } from '../../Components/staff';
++import { Empty, Mubin } from '../../Components/ui';
++
++export default function Dashboard({ centre, cohorts, modules }) {
++    return (
++        <StaffLayout title="My classes">
++            <div className="mb-6 flex items-center gap-4 rounded-3xl bg-gradient-to-r from-sky-400 to-emerald-400 p-5 text-white shadow-soft">
++                <Mubin size={110} />
++                <div>
++                    <div className="font-display text-2xl font-extrabold">Welcome, cikgu!</div>
++                    <div className="font-semibold">{centre ? `${centre.name} (${centre.code})` : 'Money Smart Kids HQ'}</div>
++                </div>
++            </div>
++            <div className="grid gap-6 lg:grid-cols-2">
++                <section className="card">
++                    <h2 className="mb-3 text-xl font-extrabold">My cohorts</h2>
++                    {cohorts.length === 0 ? <Empty emoji="🗓️">You haven't been assigned to a cohort yet.</Empty> : (
++                        <ul className="divide-y">{cohorts.map((c) => (
++                            <li key={c.id} className="flex items-center justify-between py-2">
++                                <span className="font-semibold">{c.name} {c.role === 'lead' && <span className="chip ml-1 bg-amber-100 text-amber-800">Lead</span>}</span>
++                                <CohortStatus status={c.status} />
++                            </li>
++                        ))}</ul>
++                    )}
++                </section>
++                <section className="card">
++                    <h2 className="mb-3 text-xl font-extrabold">Modules I teach</h2>
++                    {modules.length === 0 ? <Empty emoji="📚">No modules assigned yet.</Empty> : (
++                        <ul className="space-y-2">{modules.map((m) => (
++                            <li key={m.id} className="rounded-2xl bg-slate-50 p-3"><div className="font-bold">{m.emoji} {m.number}. {m.title}</div><div className="text-sm text-slate-600">{m.summary}</div></li>
++                        ))}</ul>
++                    )}
++                </section>
++            </div>
++            <p className="mt-6 text-sm text-slate-500">Attendance, home action reviews and student progress arrive in the next modules.</p>
++        </StaffLayout>
++    );
++}
+diff --git a/routes/web.php b/routes/web.php
+index f42dee0..d120274 100644
+--- a/routes/web.php
++++ b/routes/web.php
+@@ -1,6 +1,13 @@
+ <?php
+ 
++use App\Http\Controllers\AccountController;
+ use App\Http\Controllers\Admin\AdminController;
++use App\Http\Controllers\Admin\CentreController;
++use App\Http\Controllers\Admin\LicencePackageController;
++use App\Http\Controllers\Centre\DashboardController as CentreDashboardController;
++use App\Http\Controllers\Manage\CohortController;
++use App\Http\Controllers\Manage\TeacherController;
++use App\Http\Controllers\Teacher\DashboardController as TeacherDashboardController;
+ use App\Http\Controllers\AuthController;
+ use App\Http\Controllers\Kid\LearnController;
+ use App\Http\Controllers\Kid\WalletController;
+@@ -47,8 +54,8 @@
+ });
+ 
+ Route::middleware('auth')->group(function () {
+-    Route::get('/payments/simulated/{payment}/{plan}', [PaymentController::class, 'simulated'])->middleware('signed')->name('payments.simulated');
+-    Route::post('/payments/simulated/{payment}/{plan}', [PaymentController::class, 'simulatedConfirm'])->name('payments.simulated.confirm');
++    Route::get('/payments/simulated/{payment}', [PaymentController::class, 'simulated'])->middleware('signed')->name('payments.simulated');
++    Route::post('/payments/simulated/{payment}', [PaymentController::class, 'simulatedConfirm'])->name('payments.simulated.confirm');
+ });
+ 
+ // ---- Kids (access-code session) -----------------------------------------
+@@ -89,3 +96,54 @@
+     Route::post('/gold-price', [AdminController::class, 'goldPrice'])->name('gold');
+     Route::get('/parents', [AdminController::class, 'parents'])->name('parents');
+ });
++
++// ---- Any signed-in user: change password (forced after a temporary password) ----
++Route::middleware('auth')->group(function () {
++    Route::get('/account/password', [AccountController::class, 'password'])->name('account.password');
++    Route::put('/account/password', [AccountController::class, 'updatePassword'])->name('account.password.update');
++});
++
++// ---- URS Module 1: Centre & Cohort Management ------------------------------
++// FR-001 (HQ): centres, licence period, status, owner, package, royalty split
++Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->group(function () {
++    Route::get('/centres', [CentreController::class, 'index'])->name('centres.index');
++    Route::get('/centres/create', [CentreController::class, 'create'])->name('centres.create');
++    Route::post('/centres', [CentreController::class, 'store'])->name('centres.store');
++    Route::get('/centres/{centre}', [CentreController::class, 'show'])->name('centres.show');
++    Route::get('/centres/{centre}/edit', [CentreController::class, 'edit'])->name('centres.edit');
++    Route::put('/centres/{centre}', [CentreController::class, 'update'])->name('centres.update');
++    Route::post('/centres/{centre}/status', [CentreController::class, 'updateStatus'])->name('centres.status');
++    Route::post('/centres/{centre}/renew', [CentreController::class, 'renew'])->name('centres.renew');
++    Route::post('/centres/{centre}/fees', [CentreController::class, 'issueFee'])->name('centres.fees.store');
++    Route::post('/centres/{centre}/owner-password', [CentreController::class, 'resetOwnerPassword'])->name('centres.owner.password');
++    Route::post('/licence-fees/{fee}/paid', [CentreController::class, 'markFeePaid'])->name('fees.paid');
++    Route::post('/licence-fees/{fee}/cancel', [CentreController::class, 'cancelFee'])->name('fees.cancel');
++    Route::get('/licence-packages', [LicencePackageController::class, 'index'])->name('packages.index');
++    Route::post('/licence-packages', [LicencePackageController::class, 'store'])->name('packages.store');
++    Route::put('/licence-packages/{package}', [LicencePackageController::class, 'update'])->name('packages.update');
++});
++
++// FR-001 (licensee): view own centre, licence, royalty; pay licence fees
++Route::middleware(['auth', 'role:licensee'])->prefix('centre')->name('centre.')->group(function () {
++    Route::get('/', [CentreDashboardController::class, 'index'])->name('dashboard');
++    Route::post('/licence-fees/{fee}/pay', [CentreDashboardController::class, 'pay'])->name('fees.pay');
++});
++
++// FR-002 + cohorts: HQ sees all centres, licensees only their own
++Route::middleware(['auth', 'role:admin,licensee'])->prefix('manage')->name('manage.')->group(function () {
++    Route::get('/teachers', [TeacherController::class, 'index'])->name('teachers.index');
++    Route::post('/teachers', [TeacherController::class, 'store'])->name('teachers.store');
++    Route::put('/teachers/{teacher}', [TeacherController::class, 'update'])->name('teachers.update');
++    Route::post('/teachers/{teacher}/toggle', [TeacherController::class, 'toggle'])->name('teachers.toggle');
++    Route::post('/teachers/{teacher}/password', [TeacherController::class, 'resetPassword'])->name('teachers.password');
++    Route::put('/teachers/{teacher}/assignments', [TeacherController::class, 'assign'])->name('teachers.assign');
++    Route::get('/cohorts', [CohortController::class, 'index'])->name('cohorts.index');
++    Route::post('/cohorts', [CohortController::class, 'store'])->name('cohorts.store');
++    Route::put('/cohorts/{cohort}', [CohortController::class, 'update'])->name('cohorts.update');
++    Route::delete('/cohorts/{cohort}', [CohortController::class, 'destroy'])->name('cohorts.destroy');
++});
++
++// Teachers (and later trainers)
++Route::middleware(['auth', 'role:teacher,trainer'])->prefix('teacher')->name('teacher.')->group(function () {
++    Route::get('/', [TeacherDashboardController::class, 'index'])->name('dashboard');
++});
+diff --git a/tests/Feature/CentreCohortTest.php b/tests/Feature/CentreCohortTest.php
+new file mode 100644
+index 0000000..ee9f129
+--- /dev/null
++++ b/tests/Feature/CentreCohortTest.php
+@@ -0,0 +1,175 @@
++<?php
++
++namespace Tests\Feature;
++
++use App\Models\AuditLog;
++use App\Models\Centre;
++use App\Models\Cohort;
++use App\Models\LicenceFee;
++use App\Models\LicencePackage;
++use App\Models\Payment;
++use App\Models\User;
++use App\Services\PaymentService;
++use Database\Seeders\ModuleSeeder;
++use Illuminate\Foundation\Testing\RefreshDatabase;
++use Tests\TestCase;
++
++/** URS Module 1: Centre & Cohort Management (FR-001, FR-002). */
++class CentreCohortTest extends TestCase
++{
++    use RefreshDatabase;
++
++    private User $admin;
++
++    private LicencePackage $package;
++
++    protected function setUp(): void
++    {
++        parent::setUp();
++        $this->seed(ModuleSeeder::class);
++        $this->admin = User::create(['name' => 'HQ', 'email' => 'hq@x.test', 'password' => 'password', 'role' => User::ADMIN]);
++        $this->package = LicencePackage::create(['name' => 'Standard', 'fee_cents' => 900000, 'duration_months' => 12]);
++    }
++
++    private function makeCentre(array $attrs = []): Centre
++    {
++        $owner = User::create(['name' => 'Owner', 'email' => uniqid().'@x.test', 'password' => 'password', 'role' => User::LICENSEE]);
++
++        return Centre::create([...['code' => Centre::nextCode(), 'name' => 'Centre', 'owner_id' => $owner->id, 'licence_package_id' => $this->package->id, 'status' => 'active', 'royalty_hq_percent' => 60], ...$attrs]);
++    }
++
++    public function test_hq_creates_centre_with_new_owner_and_licence_fee(): void
++    {
++        $this->actingAs($this->admin)->post(route('admin.centres.store'), [
++            'name' => 'Tadika Cerdik', 'royalty_hq_percent' => 60, 'licence_package_id' => $this->package->id,
++            'owner_mode' => 'new', 'owner_name' => 'Puan Siti', 'owner_email' => 'Siti@Centre.test', 'issue_fee' => true,
++            'bank_account_number' => '1234567890',
++        ])->assertSessionHas('tempPassword');
++
++        $centre = Centre::firstOrFail();
++        $this->assertSame('MSK-0001', $centre->code);
++        $this->assertSame('pending', $centre->status);
++        $this->assertSame('siti@centre.test', $centre->owner->email);
++        $this->assertSame(User::LICENSEE, $centre->owner->role);
++        $this->assertTrue($centre->owner->must_change_password);
++        $this->assertSame(900000, $centre->licenceFees()->first()->amount_cents);
++        $this->assertSame('1234567890', $centre->bank_account_number);                       // readable via the model
++        $this->assertStringNotContainsString('1234567890', (string) \DB::table('centres')->value('bank_account_number')); // encrypted at rest
++        $this->assertTrue(AuditLog::where('action', 'centre.created')->exists());
++    }
++
++    public function test_paying_first_fee_activates_centre_and_sets_licence_period(): void
++    {
++        $centre = $this->makeCentre(['status' => 'pending']);
++        $fee = app(\App\Services\LicenceFeeService::class)->issue($centre, $this->package);
++
++        $this->actingAs($centre->owner)->post(route('centre.fees.pay', $fee))->assertRedirect();
++        $payment = Payment::where('payable_id', $fee->id)->firstOrFail();
++        $this->assertTrue(app(PaymentService::class)->complete($payment, 'SIM-1'));
++        $this->assertFalse(app(PaymentService::class)->complete($payment, 'SIM-1'));    // duplicate callback ignored
++
++        $centre->refresh();
++        $this->assertSame('active', $centre->status);
++        $this->assertTrue($centre->licence_start->isToday());
++        $this->assertSame(today()->addMonths(12)->subDay()->toDateString(), $centre->licence_end->toDateString());
++        $this->assertSame('paid', $fee->fresh()->status);
++    }
++
++    public function test_licensee_sees_only_their_own_centre_and_fees(): void
++    {
++        $mine = $this->makeCentre(['name' => 'Mine']);
++        $other = $this->makeCentre(['name' => 'Other']);
++        $otherFee = app(\App\Services\LicenceFeeService::class)->issue($other, $this->package);
++
++        $this->actingAs($mine->owner)->get(route('centre.dashboard'))->assertInertia(fn ($p) => $p->where('centre.name', 'Mine'));
++        $this->actingAs($mine->owner)->post(route('centre.fees.pay', $otherFee))->assertNotFound();
++        $this->actingAs($mine->owner)->get(route('admin.centres.index'))->assertRedirect(route('centre.dashboard'));
++    }
++
++    public function test_expired_and_expiry_warning_are_worked_out_from_dates(): void
++    {
++        $expired = $this->makeCentre(['licence_start' => now()->subYear(), 'licence_end' => now()->subDay()]);
++        $soon = $this->makeCentre(['licence_start' => now()->subMonths(11), 'licence_end' => now()->addDays(30)]);
++        $this->assertSame('expired', $expired->effectiveStatus());
++        $this->assertTrue($soon->expiryWarning());
++        $this->assertSame('active', $soon->effectiveStatus());
++    }
++
++    public function test_licensee_manages_teachers_only_for_own_centre(): void
++    {
++        $mine = $this->makeCentre();
++        $other = $this->makeCentre();
++
++        $this->actingAs($mine->owner)->post(route('manage.teachers.store'), ['name' => 'Cikgu A', 'email' => 'a@t.test', 'centre_id' => $mine->id])->assertSessionHas('tempPassword');
++        $this->actingAs($mine->owner)->post(route('manage.teachers.store'), ['name' => 'Cikgu B', 'email' => 'b@t.test', 'centre_id' => $other->id])->assertForbidden();
++
++        $otherTeacher = User::create(['name' => 'X', 'email' => 'x@t.test', 'password' => 'password', 'role' => User::TEACHER, 'centre_id' => $other->id]);
++        $this->actingAs($mine->owner)->post(route('manage.teachers.toggle', $otherTeacher))->assertNotFound();
++        $this->assertSame(1, $mine->teachers()->count());
++    }
++
++    public function test_disabled_teacher_cannot_log_in(): void
++    {
++        $centre = $this->makeCentre();
++        $teacher = User::create(['name' => 'T', 'email' => 't@t.test', 'password' => 'secret123', 'role' => User::TEACHER, 'centre_id' => $centre->id]);
++        $this->actingAs($centre->owner)->post(route('manage.teachers.toggle', $teacher));
++        $this->assertFalse($teacher->fresh()->is_active);
++
++        auth()->logout();
++        $this->post('/login', ['email' => 't@t.test', 'password' => 'secret123'])->assertSessionHasErrors('email');
++        $this->assertGuest();
++    }
++
++    public function test_temporary_password_must_be_changed_first(): void
++    {
++        $centre = $this->makeCentre();
++        [$teacher, $temp] = app(\App\Services\StaffAccountService::class)->create(User::TEACHER, 'T', 'new@t.test', null, $centre->id);
++        $this->post('/login', ['email' => 'new@t.test', 'password' => $temp]);
++        $this->get(route('teacher.dashboard'))->assertRedirect(route('account.password'));
++        $this->put(route('account.password.update'), ['current_password' => $temp, 'password' => 'newpass123', 'password_confirmation' => 'newpass123'])
++            ->assertRedirect(route('teacher.dashboard'));
++        $this->get(route('teacher.dashboard'))->assertOk();
++    }
++
++    public function test_cohort_teachers_must_belong_to_the_cohort_centre(): void
++    {
++        $centre = $this->makeCentre();
++        $other = $this->makeCentre();
++        $t1 = User::create(['name' => 'A', 'email' => 'a@t.test', 'password' => 'p', 'role' => User::TEACHER, 'centre_id' => $centre->id]);
++        $t2 = User::create(['name' => 'B', 'email' => 'b@t.test', 'password' => 'p', 'role' => User::TEACHER, 'centre_id' => $other->id]);
++
++        $this->actingAs($centre->owner)->post(route('manage.cohorts.store'), [
++            'centre_id' => $centre->id, 'intake_month' => '2027-01', 'age_group' => 'smart', 'status' => 'planned',
++            'teacher_ids' => [$t1->id, $t2->id], 'lead_teacher_id' => $t1->id,
++        ])->assertSessionHasNoErrors()->assertRedirect();
++
++        $cohort = Cohort::firstOrFail();
++        $this->assertSame([$t1->id], $cohort->teachers->pluck('id')->all());
++        $this->assertSame('lead', $cohort->teachers->first()->pivot->role);
++        $this->assertStringContainsString('Jan 2027', $cohort->name);
++
++        // Same centre + month + age group twice is refused.
++        $this->actingAs($centre->owner)->post(route('manage.cohorts.store'), ['centre_id' => $centre->id, 'intake_month' => '2027-01', 'age_group' => 'smart', 'status' => 'planned'])
++            ->assertSessionHasErrors('intake_month');
++    }
++
++    public function test_teacher_assignment_to_modules_and_dashboard(): void
++    {
++        $centre = $this->makeCentre();
++        $teacher = User::create(['name' => 'T', 'email' => 't@t.test', 'password' => 'p', 'role' => User::TEACHER, 'centre_id' => $centre->id]);
++        $cohort = $centre->cohorts()->create(['name' => 'C', 'intake_month' => '2027-01-01', 'age_group' => 'smart']);
++        $moduleIds = \App\Models\LearningModule::limit(2)->pluck('id')->all();
++
++        $this->actingAs($this->admin)->put(route('manage.teachers.assign', $teacher), ['cohort_ids' => [$cohort->id], 'module_ids' => $moduleIds])->assertSessionHasNoErrors();
++        $this->actingAs($teacher)->get(route('teacher.dashboard'))->assertInertia(fn ($p) => $p->has('cohorts', 1)->has('modules', 2));
++    }
++
++    public function test_manual_fee_payment_and_cancel(): void
++    {
++        $centre = $this->makeCentre();
++        $fee = app(\App\Services\LicenceFeeService::class)->issue($centre, $this->package);
++        $this->actingAs($this->admin)->post(route('admin.fees.paid', $fee), ['payment_reference' => 'MBB-123'])->assertSessionHasNoErrors();
++        $this->assertSame('manual', $fee->fresh()->paid_via);
++        $this->actingAs($this->admin)->post(route('admin.fees.cancel', $fee))->assertSessionHasErrors('fee');
++    }
++}
+-- 
+2.43.0
+
