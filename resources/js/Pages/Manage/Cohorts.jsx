@@ -93,7 +93,7 @@ export default function Cohorts({ cohorts, centres, teachers, tiers, filterCentr
                                 </div>
                                 <div className="mt-3 text-sm text-slate-600">
                                     <div>👩‍🏫 {c.teachers.length ? c.teachers.map((t) => t.name + (t.role === 'lead' ? ' (lead)' : '')).join(', ') : 'No teachers yet'}</div>
-                                    <div>👥 Capacity: {c.capacity ?? 'not set'}</div>
+                                    <div>👥 Students: {c.students_count ?? 0}{c.capacity ? ` of ${c.capacity}` : ''}</div>
                                     {c.notes && <div className="mt-1 italic">{c.notes}</div>}
                                 </div>
                                 <div className="mt-4 flex gap-2">

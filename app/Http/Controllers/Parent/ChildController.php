@@ -20,23 +20,81 @@ class ChildController extends Controller
         return $child;
     }
 
-    public function store(Request $request)
+    /** FR-004 child profile fields, shared by add and edit. */
+    private function profileRules(Request $request, bool $creating): array
+    {
+        $min = now()->subYears(Child::MAX_AGE + 1)->addDay()->toDateString();   // at most 13 years old
+        $max = now()->subYears(Child::MIN_AGE)->toDateString();                   // at least 5 years old
+
+        return [
+            'name' => 'required|string|max:40',
+            'dob' => "required|date|after_or_equal:{$min}|before_or_equal:{$max}",
+            'gender' => 'required|in:'.implode(',', array_keys(Child::GENDERS)),
+            'avatar' => $creating ? 'required|string|in:'.implode(',', array_keys(array_filter(Child::AVATARS, fn ($p) => $p === 0))) : 'nullable',
+            'centre_id' => ['required', 'integer', function ($attr, $value, $fail) {
+                if (! \App\Models\Centre::openForRegistration()->whereKey($value)->exists()) {
+                    $fail('Please choose a centre from the list.');
+                }
+            }],
+            'consent' => $creating ? 'accepted' : 'nullable',
+        ];
+    }
+
+    private function profileMessages(): array
+    {
+        return [
+            'dob.after_or_equal' => 'Money Smart Kids is for children aged 5 to 13.',
+            'dob.before_or_equal' => 'Money Smart Kids is for children aged 5 to 13.',
+            'consent.accepted' => "Please confirm you agree to us keeping your child's details.",
+        ];
+    }
+
+    public function store(Request $request, \App\Services\EnrolmentService $enrolment)
     {
         $user = $request->user();
-        $data = $request->validate([
-            'name' => 'required|string|max:40',
-            'age' => 'required|integer|min:5|max:13',
-            'avatar' => 'required|string|in:'.implode(',', array_keys(array_filter(Child::AVATARS, fn ($p) => $p === 0))),
+        $data = $request->validate($this->profileRules($request, true), $this->profileMessages());
+        $age = \Illuminate\Support\Carbon::parse($data['dob'])->age;
+        $child = $user->children()->create([
+            'name' => $data['name'],
+            'dob' => $data['dob'],
+            'age' => $age,
+            'gender' => $data['gender'],
+            'age_group' => Child::ageGroupFor($age),
+            'avatar' => $data['avatar'],
+            'centre_id' => $data['centre_id'],
+            'access_code' => Child::newAccessCode(),
+            'consented_at' => now(),
         ]);
-        if (! $user->activeSubscription()) {
-            return redirect()->route('parent.billing')->withErrors(['plan' => 'Start a plan first to add your children.']);
+        \App\Models\AuditLog::record('student.registered', $child, ['centre_id' => $child->centre_id, 'age_group' => $child->age_group]);
+        $cohort = $enrolment->autoAssign($child);
+        if ($user->centre_id === null) {
+            $user->forceFill(['centre_id' => $child->centre_id])->save();
         }
-        if ($user->children()->count() >= $user->childLimit()) {
-            return back()->withErrors(['name' => "Your plan allows {$user->childLimit()} ".str('child')->plural($user->childLimit()).'. Upgrade to add more.']);
-        }
-        $user->children()->create([...$data, 'access_code' => Child::newAccessCode()]);
 
-        return back()->with('success', "{$data['name']} has joined the adventure! 🎉");
+        return back()->with('success', $cohort
+            ? "{$child->name} has joined the {$cohort->name} class! 🎉"
+            : "{$child->name} has been registered. The centre will place them in a class soon. 🎉");
+    }
+
+    public function update(Request $request, Child $child, \App\Services\EnrolmentService $enrolment)
+    {
+        $this->own($request, $child);
+        $data = $request->validate($this->profileRules($request, false), $this->profileMessages());
+        $age = \Illuminate\Support\Carbon::parse($data['dob'])->age;
+        $child->fill(['name' => $data['name'], 'dob' => $data['dob'], 'age' => $age, 'gender' => $data['gender'], 'age_group' => Child::ageGroupFor($age)]);
+        $movedCentre = (int) $data['centre_id'] !== $child->centre_id;
+        if ($movedCentre) {
+            $child->centre_id = (int) $data['centre_id'];
+            $child->cohort_id = null;   // the new centre places the child in one of its own classes
+        }
+        $changes = collect($child->getDirty())->except('updated_at')->all();
+        $child->save();
+        \App\Models\AuditLog::record('student.updated', $child, $changes);
+        if ($movedCentre) {
+            $enrolment->autoAssign($child);
+        }
+
+        return back()->with('success', "{$child->name}'s profile saved.");
     }
 
     public function show(Request $request, Child $child)
@@ -46,6 +104,7 @@ class ChildController extends Controller
 
         return Inertia::render('Parent/ChildDetail', [
             'child' => $child->summary(),
+            'centres' => \App\Models\Centre::openForRegistration()->orderBy('name')->get(['id', 'name', 'city', 'state']),
             'modules' => LearningModule::where('is_published', true)->orderBy('number')->get()->map(fn ($m) => [
                 'id' => $m->id, 'number' => $m->number, 'title' => $m->title, 'emoji' => $m->emoji, 'bonus_points' => $m->bonus_points,
                 'tier' => $m->tier, 'mission' => $m->mission,

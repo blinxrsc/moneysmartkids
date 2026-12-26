@@ -39,14 +39,19 @@ class DatabaseSeeder extends Seeder
         User::updateOrCreate(['email' => 'admin@moneysmartkids.test'], ['name' => 'Program Admin', 'password' => 'password', 'role' => 'admin']);
 
         // Demo family so the app has something to show.
-        $parent = User::updateOrCreate(['email' => 'parent@moneysmartkids.test'], ['name' => 'Demo Parent', 'password' => 'password', 'role' => 'parent']);
+        $demoCentre = \App\Models\Centre::where('code', 'MSK-0001')->first();
+        $parent = User::updateOrCreate(['email' => 'parent@moneysmartkids.test'], ['name' => 'Demo Parent', 'password' => 'password', 'role' => 'parent', 'phone' => '012-3456789', 'centre_id' => $demoCentre?->id]);
+        $parent->forceFill(['email_verified_at' => now(), 'consent_version' => '2026-12', 'consented_at' => now()])->save();
         if (! $parent->subscriptions()->exists()) {
             $parent->subscriptions()->create(['plan_id' => Plan::where('slug', 'family')->value('id'), 'status' => 'active', 'current_period_end' => now()->addMonth()]);
         }
         if (! $parent->children()->exists()) {
             $points = app(PointsService::class);
-            $aina = $parent->children()->create(['name' => 'Aina', 'age' => 9, 'avatar' => '🐱', 'access_code' => 'AIN-A01', 'xp' => 0]);
-            $parent->children()->create(['name' => 'Danial', 'age' => 12, 'avatar' => '🦊', 'access_code' => 'DAN-12X', 'xp' => 0, 'owned_avatars' => ['🦊']]);
+            $aina = $parent->children()->create(['name' => 'Aina', 'dob' => now()->subYears(9)->subMonths(3)->toDateString(), 'gender' => 'female', 'age' => 9, 'age_group' => 'smart', 'centre_id' => $demoCentre?->id, 'consented_at' => now(), 'avatar' => '🐱', 'access_code' => 'AIN-A01', 'xp' => 0]);
+            $danial = $parent->children()->create(['name' => 'Danial', 'dob' => now()->subYears(12)->subMonths(5)->toDateString(), 'gender' => 'male', 'age' => 12, 'age_group' => 'young', 'centre_id' => $demoCentre?->id, 'consented_at' => now(), 'avatar' => '🦊', 'access_code' => 'DAN-12X', 'xp' => 0, 'owned_avatars' => ['🦊']]);
+            $enrolment = app(\App\Services\EnrolmentService::class);
+            $enrolment->autoAssign($aina);     // joins this month's Smart Spenders cohort
+            $enrolment->autoAssign($danial);   // no Young Investors cohort yet: waits for the centre
             $points->credit($aina, 'pocket', 250, 'module', 'Welcome bonus (demo)');
             $points->credit($aina, 'vault', 1200, 'module', 'Saved points (demo)');
             $aina->update(['xp' => 1450]);

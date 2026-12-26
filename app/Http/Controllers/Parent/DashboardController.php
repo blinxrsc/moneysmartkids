@@ -31,6 +31,8 @@ class DashboardController extends Controller
                 'max_children' => $sub->plan->max_children,
             ] : null,
             'children' => $children->map->summary(),
+            'centres' => \App\Models\Centre::openForRegistration()->orderBy('name')->get(['id', 'name', 'city', 'state']),
+            'defaultCentre' => $user->centre_id,
             'missions' => ModuleProgress::with(['child:id,name,avatar', 'module:id,title,emoji,mission'])
                 ->whereIn('child_id', $ids)->where('mission_status', 'submitted')->latest('updated_at')->get()
                 ->map(fn ($p) => ['id' => $p->id, 'child' => $p->child, 'module' => $p->module, 'note' => $p->mission_note]),

@@ -27,7 +27,7 @@ class CohortController extends Controller
     {
         $ids = $request->user()->manageableCentreIds();
         $centreId = $request->integer('centre') ?: null;
-        $cohorts = Cohort::with(['centre:id,code,name', 'teachers:id,name'])
+        $cohorts = Cohort::with(['centre:id,code,name', 'teachers:id,name'])->withCount('students')
             ->when($ids !== null, fn ($q) => $q->whereIn('centre_id', $ids))
             ->when($centreId, fn ($q) => $q->where('centre_id', $centreId))
             ->orderByDesc('intake_month')->orderBy('age_group')->get();
@@ -35,7 +35,7 @@ class CohortController extends Controller
 
         return Inertia::render('Manage/Cohorts', [
             'cohorts' => $cohorts->map(fn (Cohort $c) => [
-                'id' => $c->id, 'name' => $c->name, 'status' => $c->status, 'age_group' => $c->age_group, 'capacity' => $c->capacity, 'notes' => $c->notes,
+                'id' => $c->id, 'name' => $c->name, 'status' => $c->status, 'age_group' => $c->age_group, 'capacity' => $c->capacity, 'notes' => $c->notes, 'students_count' => $c->students_count,
                 'intake_month' => $c->intake_month->format('Y-m'),
                 'centre' => $c->centre->only(['id', 'code', 'name']),
                 'teachers' => $c->teachers->map(fn ($t) => ['id' => $t->id, 'name' => $t->name, 'role' => $t->pivot->role]),

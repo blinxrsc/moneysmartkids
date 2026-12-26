@@ -42,6 +42,8 @@ class User extends Authenticatable
     {
         return [
             'email_verified_at' => 'datetime',
+            'phone_verified_at' => 'datetime',
+            'consented_at' => 'datetime',
             'password' => 'hashed',
             'is_active' => 'boolean',
             'must_change_password' => 'boolean',
@@ -52,6 +54,12 @@ class User extends Authenticatable
     public function isAdmin(): bool
     {
         return $this->role === 'admin';
+    }
+
+    /** FR-003: a parent must verify their email or phone before adding children or paying. */
+    public function hasVerifiedContact(): bool
+    {
+        return $this->email_verified_at !== null || $this->phone_verified_at !== null;
     }
 
     /** Route name of this user's home page after login. */

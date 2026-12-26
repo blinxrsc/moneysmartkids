@@ -1,9 +1,13 @@
+import { useState } from 'react';
 import { Link, router, useForm } from '@inertiajs/react';
+import ChildProfileFields from '../../Components/ChildProfileFields';
 import ParentLayout from '../../Layouts/ParentLayout';
-import { bp, date, Empty, Pop, rm, Stat, StatusChip } from '../../Components/ui';
+import { bp, date, Empty, Modal, Pop, rm, Stat, StatusChip } from '../../Components/ui';
 
-export default function ChildDetail({ child, modules, chores, transactions, locks, redemptions }) {
+export default function ChildDetail({ child, modules, chores, transactions, locks, redemptions, centres = [] }) {
     const chore = useForm({ title: '', bonus_points: 10 });
+    const [editing, setEditing] = useState(false);
+    const profile = useForm({ name: child.name, dob: child.dob ?? '', gender: child.gender ?? '', centre_id: child.centre?.id ?? '' });
     return (
         <ParentLayout title={child.name}>
             <Link href={route('parent.dashboard')} className="font-bold text-sky-600">← Family HQ</Link>
@@ -12,8 +16,10 @@ export default function ChildDetail({ child, modules, chores, transactions, lock
                 <div className="flex-1">
                     <h1 className="text-4xl font-extrabold">{child.name}</h1>
                     <div className="font-bold text-slate-500">Age {child.age} · Level {child.level} · Code <span className="font-mono">{child.access_code}</span></div>
+                    <div className="text-sm text-slate-500">🏫 {child.centre?.name ?? 'No centre yet'} · {child.cohort ? `🗓️ ${child.cohort.name}` : '⏳ The centre will place your child in a class'}</div>
                 </div>
                 <button className="btn-coin btn-sm" onClick={() => router.post(route('parent.children.play', child.id))}>▶ Play as {child.name}</button>
+                <button className="btn-ghost btn-sm" onClick={() => setEditing(true)}>Edit profile</button>
                 <button className="btn-ghost btn-sm" onClick={() => router.post(route('parent.children.code', child.id))}>New code</button>
             </div>
 
@@ -97,6 +103,14 @@ export default function ChildDetail({ child, modules, chores, transactions, lock
                     </tbody>
                 </table>
             </section>
+
+            <Modal open={editing} onClose={() => setEditing(false)} title={`Edit ${child.name}'s profile`}>
+                <form onSubmit={(e) => { e.preventDefault(); profile.put(route('parent.children.update', child.id), { preserveScroll: true, onSuccess: () => setEditing(false) }); }}>
+                    <ChildProfileFields form={profile} centres={centres} />
+                    <p className="mt-3 text-xs text-slate-500">Changing centre removes your child from their current class; the new centre will place them.</p>
+                    <button className="btn-primary mt-5 w-full" disabled={profile.processing}>Save profile</button>
+                </form>
+            </Modal>
 
             <button className="mt-8 text-sm font-bold text-rose-500" onClick={() => { if (window.confirm(`Remove ${child.name}'s profile and all their points?`)) router.delete(route('parent.children.destroy', child.id)); }}>Remove this child</button>
         </ParentLayout>

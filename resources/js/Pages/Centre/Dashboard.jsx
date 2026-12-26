@@ -76,7 +76,7 @@ export default function Dashboard({ centres, centre, fees, cohorts }) {
                     </div>
                     {cohorts.length === 0 ? <Empty emoji="🗓️">No cohorts yet.</Empty> : (
                         <ul className="divide-y">{cohorts.map((c) => (
-                            <li key={c.id} className="flex items-center justify-between py-2"><span className="font-semibold">{c.name}</span><span className="flex items-center gap-2 text-sm text-slate-500">{c.teachers_count} teachers <CohortStatus status={c.status} /></span></li>
+                            <li key={c.id} className="flex items-center justify-between py-2"><span className="font-semibold">{c.name}</span><span className="flex items-center gap-2 text-sm text-slate-500">{c.students_count}{c.capacity ? `/${c.capacity}` : ''} students · {c.teachers_count} teachers <CohortStatus status={c.status} /></span></li>
                         ))}</ul>
                     )}
                 </section>

@@ -94,6 +94,25 @@ Built against the URS (FR-001, FR-002).
 
 **Deploying this update:** pull the code, then `composer install`, `npm install && npm run build`, `php artisan migrate`, `php artisan db:seed --class=CentreSeeder` (adds the two licence packages and a demo centre; skip or delete the demo users in production), and `php artisan optimize:clear && php artisan config:cache && php artisan route:cache`.
 
+## MSK LMS 2027 — Module 2: Student Registration
+
+Built against the URS (FR-003, FR-004).
+
+- **Parent sign-up** asks for name, email, a Malaysian mobile number, the parent's centre and PDPA consent (version and time are stored). Before using the parent area the parent must verify the email **or** the phone with a 6-digit code (valid 10 minutes, 5 tries, a new code at most every 60 seconds). The phone number can be corrected on the verify screen.
+- **Child profile:** first name, date of birth (ages 5 to 13), boy or girl, avatar, centre, and the parent's consent for that child. The age group (Little Savers 5–7, Smart Spenders 8–10, Young Investors 11–13) comes from the date of birth. Parents can edit the profile from the child's page. Changing the centre takes the child out of their cohort.
+- **Cohort placement:** a new child is placed automatically in the open cohort (planned or active, this month or later, not full) for their centre and age group. If none exists, the child waits, and HQ and the licensee place them from **Students** (`/manage/students`), which filters by centre, cohort, "not in a cohort yet" and name or email. Teachers see the students in each of their cohorts.
+- Parents can add children before choosing a plan. The per-plan child limit is gone; learning still needs an active plan.
+
+**Settings (.env):**
+
+| Key | Meaning |
+| --- | --- |
+| `MAIL_MAILER`, `MAIL_HOST` … | Email codes are sent through Laravel mail. With `log`, they only go to `storage/logs`. |
+| `SMS_DRIVER=log` | SMS codes are written to the log. A real SMS gateway (for example a Malaysian bulk SMS provider) plugs in as another `App\Services\Sms\SmsSender`. |
+| `VERIFICATION_TEST_MODE=false` | When `true`, the code is also shown on screen. For testing only; keep it `false` in production. |
+
+**Deploying this update:** pull, `composer install`, `npm install && npm run build`, `php artisan migrate`, then `php artisan optimize:clear && php artisan config:cache && php artisan route:cache`. Existing parents count as unverified until they verify once; existing children keep working, and their centre and date of birth can be added from the child's page.
+
 ## How the flow works
 
 1. **Parent** registers → starts the 14-day free trial or picks a paid plan → pays (FPX) → adds children (each gets an access code).

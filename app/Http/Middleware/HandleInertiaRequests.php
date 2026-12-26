@@ -25,6 +25,7 @@ class HandleInertiaRequests extends Middleware
                 'celebrate' => fn () => $request->session()->get('celebrate'),
                 'quizResult' => fn () => $request->session()->get('quizResult'),
                 'tempPassword' => fn () => $request->session()->get('tempPassword'),
+                'codeSent' => fn () => $request->session()->get('codeSent'),
             ],
         ]);
     }

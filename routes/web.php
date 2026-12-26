@@ -6,6 +6,8 @@ use App\Http\Controllers\Admin\CentreController;
 use App\Http\Controllers\Admin\LicencePackageController;
 use App\Http\Controllers\Centre\DashboardController as CentreDashboardController;
 use App\Http\Controllers\Manage\CohortController;
+use App\Http\Controllers\Manage\StudentController;
+use App\Http\Controllers\VerificationController;
 use App\Http\Controllers\Manage\TeacherController;
 use App\Http\Controllers\Teacher\DashboardController as TeacherDashboardController;
 use App\Http\Controllers\AuthController;
@@ -34,7 +36,15 @@ Route::post('/kid/logout', [AuthController::class, 'kidLogout'])->name('kid.logo
 Route::post('/payments/billplz/callback', [PaymentController::class, 'billplzCallback'])->name('payments.billplz.callback');
 
 // ---- Parents -------------------------------------------------------------
-Route::middleware(['auth', 'role:parent'])->prefix('parent')->name('parent.')->group(function () {
+// URS Module 2 (FR-003): parents verify their email or phone first
+Route::middleware(['auth', 'role:parent'])->prefix('verify')->name('verify.')->group(function () {
+    Route::get('/', [VerificationController::class, 'show'])->name('show');
+    Route::post('/send', [VerificationController::class, 'send'])->middleware('throttle:6,1')->name('send');
+    Route::post('/confirm', [VerificationController::class, 'confirm'])->middleware('throttle:10,1')->name('confirm');
+    Route::put('/phone', [VerificationController::class, 'updatePhone'])->name('phone');
+});
+
+Route::middleware(['auth', 'role:parent', 'contact.verified'])->prefix('parent')->name('parent.')->group(function () {
     Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/billing', [DashboardController::class, 'billing'])->name('billing');
     Route::post('/billing/checkout', [DashboardController::class, 'checkout'])->name('checkout');
@@ -42,6 +52,7 @@ Route::middleware(['auth', 'role:parent'])->prefix('parent')->name('parent.')->g
 
     Route::post('/children', [ChildController::class, 'store'])->name('children.store');
     Route::get('/children/{child}', [ChildController::class, 'show'])->name('children.show');
+    Route::put('/children/{child}', [ChildController::class, 'update'])->name('children.update');
     Route::delete('/children/{child}', [ChildController::class, 'destroy'])->name('children.destroy');
     Route::post('/children/{child}/code', [ChildController::class, 'newCode'])->name('children.code');
     Route::post('/children/{child}/play', [ChildController::class, 'play'])->name('children.play');
@@ -137,6 +148,8 @@ Route::middleware(['auth', 'role:admin,licensee'])->prefix('manage')->name('mana
     Route::post('/teachers/{teacher}/toggle', [TeacherController::class, 'toggle'])->name('teachers.toggle');
     Route::post('/teachers/{teacher}/password', [TeacherController::class, 'resetPassword'])->name('teachers.password');
     Route::put('/teachers/{teacher}/assignments', [TeacherController::class, 'assign'])->name('teachers.assign');
+    Route::get('/students', [StudentController::class, 'index'])->name('students.index');
+    Route::put('/students/{child}/cohort', [StudentController::class, 'assign'])->name('students.assign');
     Route::get('/cohorts', [CohortController::class, 'index'])->name('cohorts.index');
     Route::post('/cohorts', [CohortController::class, 'store'])->name('cohorts.store');
     Route::put('/cohorts/{cohort}', [CohortController::class, 'update'])->name('cohorts.update');

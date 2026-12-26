@@ -19,6 +19,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'role' => \App\Http\Middleware\EnsureRole::class,
             'kid' => \App\Http\Middleware\EnsureKid::class,
+            'contact.verified' => \App\Http\Middleware\EnsureContactVerified::class,
         ]);
         $middleware->redirectGuestsTo(fn () => route('login'));
         $middleware->redirectUsersTo(fn ($request) => route($request->user()?->homeRoute() ?? 'parent.dashboard'));

@@ -11,7 +11,28 @@ class Child extends Model
 {
     protected $guarded = [];
 
-    protected $casts = ['last_active_on' => 'date', 'owned_avatars' => 'array'];
+    protected $casts = ['last_active_on' => 'date', 'owned_avatars' => 'array', 'dob' => 'date', 'consented_at' => 'datetime'];
+
+    public const GENDERS = ['male' => 'Boy', 'female' => 'Girl'];
+
+    /** Ages the programme accepts (URS: kids 5–13). */
+    public const MIN_AGE = 5;
+
+    public const MAX_AGE = 13;
+
+    /** Age group key for an age, matching LearningModule::TIERS. */
+    public static function ageGroupFor(int $age): string
+    {
+        return $age <= 7 ? 'little' : ($age <= 10 ? 'smart' : 'young');
+    }
+
+    /** Age is worked out from date of birth when we have it, so it stays right as the child grows. */
+    protected function age(): \Illuminate\Database\Eloquent\Casts\Attribute
+    {
+        return \Illuminate\Database\Eloquent\Casts\Attribute::get(function ($value, array $attributes) {
+            return ! empty($attributes['dob']) ? \Illuminate\Support\Carbon::parse($attributes['dob'])->age : (int) $value;
+        });
+    }
 
     /** Avatars kids can buy with Pocket points. */
     public const AVATARS = ['🐷' => 0, '🐱' => 0, '🐶' => 0, '🦊' => 150, '🐼' => 200, '🐸' => 200, '🦁' => 300, '🐯' => 300, '🤖' => 400, '🦄' => 500, '🐉' => 500, '👑' => 800];
@@ -33,6 +54,16 @@ class Child extends Model
     public function parent(): BelongsTo
     {
         return $this->belongsTo(User::class, 'parent_id');
+    }
+
+    public function centre(): BelongsTo
+    {
+        return $this->belongsTo(Centre::class);
+    }
+
+    public function cohort(): BelongsTo
+    {
+        return $this->belongsTo(Cohort::class);
     }
 
     public function progress(): HasMany
@@ -72,7 +103,7 @@ class Child extends Model
 
     public function tierKey(): string
     {
-        return $this->age <= 7 ? 'little' : ($this->age <= 10 ? 'smart' : 'young');
+        return $this->age_group ?: self::ageGroupFor($this->age);
     }
 
     /** @return array{pocket:int, vault:int, locked:int, held:int} */
@@ -102,6 +133,11 @@ class Child extends Model
             'id' => $this->id,
             'name' => $this->name,
             'age' => $this->age,
+            'dob' => $this->dob?->toDateString(),
+            'gender' => $this->gender,
+            'age_group' => $this->tierKey(),
+            'centre' => $this->centre ? ['id' => $this->centre->id, 'code' => $this->centre->code, 'name' => $this->centre->name] : null,
+            'cohort' => $this->cohort ? ['id' => $this->cohort->id, 'name' => $this->cohort->name, 'status' => $this->cohort->status] : null,
             'avatar' => $this->avatar,
             'access_code' => $this->access_code,
             'xp' => $this->xp,
