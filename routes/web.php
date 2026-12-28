@@ -3,6 +3,8 @@
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\Admin\AdminController;
 use App\Http\Controllers\Admin\CentreController;
+use App\Http\Controllers\Admin\PaymentReportController;
+use App\Http\Controllers\Parent\BillingController;
 use App\Http\Controllers\Admin\LicencePackageController;
 use App\Http\Controllers\Centre\DashboardController as CentreDashboardController;
 use App\Http\Controllers\Manage\CohortController;
@@ -46,9 +48,11 @@ Route::middleware(['auth', 'role:parent'])->prefix('verify')->name('verify.')->g
 
 Route::middleware(['auth', 'role:parent', 'contact.verified'])->prefix('parent')->name('parent.')->group(function () {
     Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
-    Route::get('/billing', [DashboardController::class, 'billing'])->name('billing');
-    Route::post('/billing/checkout', [DashboardController::class, 'checkout'])->name('checkout');
-    Route::post('/billing/cancel', [DashboardController::class, 'cancel'])->name('cancel');
+    Route::get('/billing', [BillingController::class, 'index'])->name('billing');
+    Route::post('/billing/checkout', [BillingController::class, 'checkout'])->name('checkout');
+    Route::post('/billing/subscriptions/{subscription}/cancel', [BillingController::class, 'cancel'])->name('subscriptions.cancel');
+    Route::post('/billing/subscriptions/{subscription}/resume', [BillingController::class, 'resume'])->name('subscriptions.resume');
+    Route::delete('/billing/cards/{card}', [BillingController::class, 'removeCard'])->name('cards.destroy');
 
     Route::post('/children', [ChildController::class, 'store'])->name('children.store');
     Route::get('/children/{child}', [ChildController::class, 'show'])->name('children.show');
@@ -106,6 +110,9 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
     Route::put('/plans/{plan}', [AdminController::class, 'updatePlan'])->name('plans.update');
     Route::post('/gold-price', [AdminController::class, 'goldPrice'])->name('gold');
     Route::get('/parents', [AdminController::class, 'parents'])->name('parents');
+    Route::get('/payments', [PaymentReportController::class, 'index'])->name('payments');
+    Route::get('/payments/export', [PaymentReportController::class, 'export'])->name('payments.export');
+    Route::post('/payments/{payment}/mark-paid', [PaymentReportController::class, 'markPaid'])->name('payments.mark-paid');
 });
 
 // ---- Any signed-in user: change password (forced after a temporary password) ----

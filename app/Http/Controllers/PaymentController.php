@@ -15,20 +15,26 @@ class PaymentController extends Controller
         abort_unless($payment->user_id === $request->user()->id && config('services.payment_gateway') === 'simulated', 403);
 
         return Inertia::render('Parent/SimulatedPayment', [
-            'payment' => ['id' => $payment->id, 'amount_cents' => $payment->amount_cents, 'description' => $payment->description, 'status' => $payment->status],
-            'cancelUrl' => route($request->user()->homeRoute()),
+            'payment' => ['id' => $payment->id, 'reference' => $payment->reference, 'amount_cents' => $payment->amount_cents, 'description' => $payment->description, 'status' => $payment->status],
+            'canSaveCard' => ! $payment->isLicenceFee(),
+            'testCards' => collect(\App\Services\Payments\SimulatedGateway::TEST_CARDS)->map(fn ($c, $k) => ['last4' => (string) $k, 'label' => $c['label']])->values(),
+            'cancelUrl' => $payment->isLicenceFee() ? route($request->user()->homeRoute()) : route('parent.billing'),
         ]);
     }
 
     public function simulatedConfirm(Request $request, Payment $payment, PaymentService $payments)
     {
         abort_unless($payment->user_id === $request->user()->id && config('services.payment_gateway') === 'simulated', 403);
-        $payments->complete($payment, 'SIM-'.strtoupper(bin2hex(random_bytes(4))));
+        $data = $request->validate(['method' => 'required|in:fpx,card', 'card' => 'nullable|in:4242,0002', 'save_card' => 'boolean']);
+        $card = $data['method'] === 'card' && ($data['save_card'] ?? false) && ! $payment->isLicenceFee()
+            ? \App\Services\Payments\SimulatedGateway::cardFor($data['card'] ?? '4242') : null;
+        $payments->complete($payment, 'SIM-'.strtoupper(bin2hex(random_bytes(4))), $data['method'], $card);
 
-        $user = $request->user();
-        $message = $payment->payable_type ? 'Payment received. Thank you!' : "You're subscribed! 🎉";
+        if ($payment->isLicenceFee()) {
+            return redirect()->route($request->user()->homeRoute())->with('success', 'Payment received. Thank you!')->with('celebrate', true);
+        }
 
-        return redirect()->route($user->homeRoute())->with('success', $message)->with('celebrate', true);
+        return redirect()->route('parent.billing')->with('success', "Payment received ({$payment->reference}). Learning is open! 🎉")->with('celebrate', true);
     }
 
     /** Billplz server-to-server callback. Repeated callbacks for the same bill are ignored. */
@@ -43,7 +49,10 @@ class PaymentController extends Controller
 
         if (($data['paid'] ?? '') === 'true') {
             $payment = Payment::where('gateway', 'billplz')->where('gateway_reference', $data['id'] ?? '')->firstOrFail();
-            $payments->complete($payment, $data['id']);
+            $payments->complete($payment, $data['id'], 'fpx');
+        } elseif (($data['state'] ?? '') === 'deleted') {
+            $payment = Payment::where('gateway', 'billplz')->where('gateway_reference', $data['id'] ?? '')->first();
+            $payment && $payments->fail($payment, 'Bill cancelled');
         }
 
         return response('OK');

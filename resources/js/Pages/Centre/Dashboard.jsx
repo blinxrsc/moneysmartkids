@@ -52,6 +52,7 @@ export default function Dashboard({ centres, centre, fees, cohorts }) {
                         <Detail label="Package">{centre.package_detail?.name}</Detail>
                         <Detail label="Licence period">{centre.licence_start ? `${day(centre.licence_start)} – ${day(centre.licence_end)}` : 'Starts when the fee is paid'}</Detail>
                         <Detail label="Student limit">{centre.package_detail ? (centre.package_detail.max_students ?? 'Unlimited') : null}</Detail>
+                        <Detail label="Students with an active plan">{`${centre.paying_students} of ${centre.students_count ?? 0}`}</Detail>
                         <Detail label="Company">{centre.company_name}</Detail>
                         <Detail label="SSM number">{centre.ssm_number}</Detail>
                         <Detail label="Address">{centre.address}</Detail>

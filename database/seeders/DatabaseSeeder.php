@@ -16,20 +16,7 @@ class DatabaseSeeder extends Seeder
     {
         $this->call(ModuleSeeder::class);
 
-        // Prices are placeholders: change them in Admin → Plans.
-        $plans = [
-            ['slug' => 'trial', 'name' => 'Free Trial', 'tagline' => 'Try everything for 14 days', 'price_cents' => 0, 'interval' => 'month', 'max_children' => 1, 'trial_days' => 14, 'sort' => 0,
-                'features' => ['1 child', 'All 9 modules', 'Bonus Points wallet', 'Rewards unlock after you subscribe']],
-            ['slug' => 'family', 'name' => 'Family', 'tagline' => 'For most families', 'price_cents' => 2990, 'interval' => 'month', 'max_children' => 3, 'trial_days' => 0, 'sort' => 1,
-                'features' => ['Up to 3 children', 'All 9 modules + new content', 'Bonus Points: cash, gold & vouchers', 'Parent approvals & reports']],
-            ['slug' => 'family-yearly', 'name' => 'Family Yearly', 'tagline' => '2 months free', 'price_cents' => 29900, 'interval' => 'year', 'max_children' => 3, 'trial_days' => 0, 'sort' => 2,
-                'features' => ['Everything in Family', 'Pay once a year', 'Save RM59.80']],
-            ['slug' => 'big-family', 'name' => 'Big Family', 'tagline' => 'For bigger crews', 'price_cents' => 4990, 'interval' => 'month', 'max_children' => 6, 'trial_days' => 0, 'sort' => 3,
-                'features' => ['Up to 6 children', 'Everything in Family', 'Priority support']],
-        ];
-        foreach ($plans as $p) {
-            Plan::updateOrCreate(['slug' => $p['slug']], $p);
-        }
+        $this->call(PlanSeeder::class);
 
         // Sample gold price — the admin updates it from Admin → Gold price.
         GoldPrice::updateOrCreate(['price_date' => today()], ['rm_per_gram' => 500.00]);
@@ -42,9 +29,6 @@ class DatabaseSeeder extends Seeder
         $demoCentre = \App\Models\Centre::where('code', 'MSK-0001')->first();
         $parent = User::updateOrCreate(['email' => 'parent@moneysmartkids.test'], ['name' => 'Demo Parent', 'password' => 'password', 'role' => 'parent', 'phone' => '012-3456789', 'centre_id' => $demoCentre?->id]);
         $parent->forceFill(['email_verified_at' => now(), 'consent_version' => '2026-12', 'consented_at' => now()])->save();
-        if (! $parent->subscriptions()->exists()) {
-            $parent->subscriptions()->create(['plan_id' => Plan::where('slug', 'family')->value('id'), 'status' => 'active', 'current_period_end' => now()->addMonth()]);
-        }
         if (! $parent->children()->exists()) {
             $points = app(PointsService::class);
             $aina = $parent->children()->create(['name' => 'Aina', 'dob' => now()->subYears(9)->subMonths(3)->toDateString(), 'gender' => 'female', 'age' => 9, 'age_group' => 'smart', 'centre_id' => $demoCentre?->id, 'consented_at' => now(), 'avatar' => '🐱', 'access_code' => 'AIN-A01', 'xp' => 0]);
@@ -55,6 +39,11 @@ class DatabaseSeeder extends Seeder
             $points->credit($aina, 'pocket', 250, 'module', 'Welcome bonus (demo)');
             $points->credit($aina, 'vault', 1200, 'module', 'Saved points (demo)');
             $aina->update(['xp' => 1450]);
+
+            // Aina is on the Monthly plan, paid by a saved test card that renews automatically. Danial has no plan yet.
+            $monthly = Plan::where('slug', 'monthly')->first();
+            $payment = app(\App\Services\SubscriptionService::class)->createPayment($parent, collect([[$aina, $monthly]]), false, 'card');
+            app(\App\Services\PaymentService::class)->complete($payment, 'SIM-DEMO', 'card', \App\Services\Payments\SimulatedGateway::cardFor('4242'));
         }
     }
 }

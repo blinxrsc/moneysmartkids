@@ -147,7 +147,7 @@ class RewardsFlowTest extends TestCase
     public function test_kid_login_requires_active_subscription(): void
     {
         $this->post(route('kid.login'), ['code' => 'aaa111'])->assertRedirect(route('kid.home'));
-        $this->parent->subscription->update(['current_period_end' => now()->subDay()]);
+        $this->parent->subscription->update(['current_period_end' => now()->subDays(8)]);   // past the 7-day grace period
         $this->post(route('kid.login'), ['code' => 'AAA-111'])->assertSessionHasErrors('code');
     }
 

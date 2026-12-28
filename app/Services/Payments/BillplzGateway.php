@@ -33,7 +33,7 @@ class BillplzGateway implements PaymentGateway
             'amount' => $payment->amount_cents,
             'description' => 'Money Smart Kids - '.($payment->description ?? 'Payment'),
             'callback_url' => route('payments.billplz.callback'),
-            'redirect_url' => route('parent.billing'),
+            'redirect_url' => $payment->isLicenceFee() ? route('centre.dashboard') : route('parent.billing'),
             'reference_1_label' => 'Payment',
             'reference_1' => (string) $payment->id,
         ])->throw()->json();

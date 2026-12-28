@@ -113,6 +113,24 @@ Built against the URS (FR-003, FR-004).
 
 **Deploying this update:** pull, `composer install`, `npm install && npm run build`, `php artisan migrate`, then `php artisan optimize:clear && php artisan config:cache && php artisan route:cache`. Existing parents count as unverified until they verify once; existing children keep working, and their centre and date of birth can be added from the child's page.
 
+## MSK LMS 2027 — Module 3: Subscription & Payment
+
+Built against the URS (FR-005, FR-006, FR-008). Royalty settlement (FR-007) follows in Release 1B; the payment report already records each child's centre for it.
+
+- **Plans per child (FR-005):** Monthly RM120 and Annual RM1,200, editable by HQ in Admin → Plans & rules. The free trial plan is kept but switched off (one trial per child if HQ turns it on). Licence packages (RM9,000 / RM15,000) are in Module 1.
+- **Checkout:** on Plan & billing the parent ticks the children to pay for, picks monthly or yearly for each, and pays once. Every payment gets a reference (`MSK-YYMM-000123`) and one line per child (`payment_items`). Paying before a plan ends adds the new period after it.
+- **Card auto-renewal (FR-006):** if the parent saves the card at payment, `msk:renew-subscriptions` (daily at 09:00 Malaysia time) charges it when the plan is about to end. A declined card is retried once a day, up to 3 times, and the parent is emailed each time. Parents can turn auto-renewal off or on, and remove saved cards. Only the gateway's card token is stored (encrypted), never card numbers. Parents paying by FPX get one reminder email before the plan ends (days set by HQ).
+- **Duplicate callbacks** are still ignored: a payment is completed once only.
+- **Entitlement (FR-008):** a child can log in and learn while their plan is active, on trial or in the **grace period** (HQ setting, default 7 days) after an unpaid end date. A plan the parent cancelled ends without grace. Older family-wide plans keep covering all children until they end.
+- **HQ Payments report** (`/admin/payments`): filter by date range (Malaysia time), status, type (parent plans / licence fees), centre and search; totals, auto-renewal income, failed and pending counts, parent-plan income by centre; CSV export; "Record payment" for bank transfer or cash received outside the gateway (logged in the audit log).
+- Licensees see how many of their students have an active plan; teachers see a "plan not active" tag.
+
+**Test payments:** with `PAYMENT_GATEWAY=simulated`, the test page offers FPX or a test card. Card `4242` renews fine; card `0002` is declined at renewal, to try the grace-period flow.
+
+**Live gateway:** the gateway you choose must support saving cards (tokenisation) for auto-renewal; implement `App\Services\Payments\ChargesSavedCards` for it. The included Billplz class takes one-off payments only, so with Billplz parents pay each period by hand and get reminders.
+
+**Deploying this update:** pull, `composer install`, `npm install && npm run build`, `php artisan migrate`, `php artisan db:seed --class=PlanSeeder` (adds the two plans and switches off the old family plans), then `php artisan optimize:clear && php artisan config:cache && php artisan route:cache`. Make sure the scheduler runs, with a cron line for the web user: `* * * * * cd /var/www/moneysmartkids && php artisan schedule:run >> /dev/null 2>&1`.
+
 ## How the flow works
 
 1. **Parent** registers → starts the 14-day free trial or picks a paid plan → pays (FPX) → adds children (each gets an access code).

@@ -36,8 +36,9 @@ class AdminController extends Controller
                 'licence_outstanding' => \App\Models\LicenceFee::where('status', 'unpaid')->sum('amount_cents') / 100,
                 'parents' => User::where('role', 'parent')->count(),
                 'children' => Child::count(),
-                'active_subscriptions' => $activeSubs->where('status', '!=', 'trialing')->count(),
-                'trials' => $activeSubs->where('status', 'trialing')->count(),
+                'active_subscriptions' => $activeSubs->filter(fn ($s) => $s->effectiveStatus() !== 'trialing')->count(),
+                'trials' => $activeSubs->filter(fn ($s) => $s->effectiveStatus() === 'trialing')->count(),
+                'in_grace' => $activeSubs->filter(fn ($s) => $s->effectiveStatus() === 'grace')->count(),
                 'revenue_month' => Payment::where('status', 'paid')->where('paid_at', '>=', now()->startOfMonth())->sum('amount_cents') / 100,
                 'modules_completed' => \App\Models\ModuleProgress::whereNotNull('completed_at')->count(),
                 // Liability: points that could still become payouts.
@@ -176,13 +177,16 @@ class AdminController extends Controller
 
     public function updateSettings(Request $request)
     {
-        $rules = collect(Setting::DEFAULTS)->mapWithKeys(fn ($m, $k) => ["settings.$k" => 'required|integer|min:0|max:100000'])->all();
+        $rules = collect(Setting::DEFAULTS)->mapWithKeys(fn ($m, $k) => ["settings.$k" => 'sometimes|integer|min:0|max:100000'])->all();
+        $rules['settings'] = 'required|array';
+        $rules['settings.grace_days'] = 'sometimes|integer|min:0|max:60';
         $data = $request->validate($rules);
         foreach ($data['settings'] as $k => $v) {
             Setting::put($k, (int) $v);
         }
+        \App\Models\AuditLog::record('settings.updated', null, $data['settings']);
 
-        return back()->with('success', 'Reward rules saved.');
+        return back()->with('success', 'Settings saved.');
     }
 
     public function updatePlan(Request $request, Plan $plan)
@@ -192,7 +196,7 @@ class AdminController extends Controller
             'tagline' => 'nullable|string|max:120',
             'price' => 'required|numeric|min:0|max:10000',
             'interval' => 'required|in:month,year',
-            'max_children' => 'required|integer|min:1|max:20',
+            'max_children' => 'sometimes|integer|min:1|max:20',
             'trial_days' => 'required|integer|min:0|max:90',
             'features' => 'array',
             'features.*' => 'string|max:120',
@@ -214,10 +218,11 @@ class AdminController extends Controller
     public function parents()
     {
         return Inertia::render('Admin/Parents', [
-            'parents' => User::where('role', 'parent')->with(['subscription.plan', 'children'])->latest()->paginate(30)->through(fn ($u) => [
+            'parents' => User::where('role', 'parent')->with(['subscription.plan', 'children.subscription.plan', 'children.centre', 'children.cohort'])->latest()->paginate(30)->through(fn ($u) => [
                 'id' => $u->id, 'name' => $u->name, 'email' => $u->email, 'phone' => $u->phone, 'joined' => $u->created_at->toDateString(),
                 'plan' => $u->subscription?->plan->name, 'status' => $u->subscription?->effectiveStatus(),
-                'children' => $u->children->map(fn ($c) => ['name' => $c->name, 'age' => $c->age, 'avatar' => $c->avatar, 'centre' => $c->centre?->code, 'cohort' => $c->cohort?->name]),
+                'children' => $u->children->map(fn ($c) => ['id' => $c->id, 'name' => $c->name, 'age' => $c->age, 'avatar' => $c->avatar, 'centre' => $c->centre?->code, 'cohort' => $c->cohort?->name,
+                    'plan' => ($c->subscription?->grantsAccess() ? $c->subscription : null)?->toUi() ?? $c->subscription?->toUi()]),
                 'verified' => $u->hasVerifiedContact(),
             ]),
         ]);

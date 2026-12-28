@@ -24,7 +24,7 @@ export default function Dashboard({ centre, cohorts, modules }) {
                                 </div>
                                 {c.students.length > 0 && (
                                     <ul className="mt-2 space-y-1 rounded-xl bg-slate-50 p-2 text-sm">{c.students.map((s) => (
-                                        <li key={s.id} className="flex justify-between gap-2"><span>{s.avatar} <b>{s.name}</b> · {s.age ?? '—'} yrs</span><span className="text-slate-500">{s.parent}{s.phone ? ` · ${s.phone}` : ''}</span></li>
+                                        <li key={s.id} className="flex justify-between gap-2"><span>{s.avatar} <b>{s.name}</b> · {s.age ?? '—'} yrs{!s.has_access && <span className="chip ml-1 bg-rose-100 text-xs text-rose-700">plan not active</span>}</span><span className="text-slate-500">{s.parent}{s.phone ? ` · ${s.phone}` : ''}</span></li>
                                     ))}</ul>
                                 )}
                             </li>
