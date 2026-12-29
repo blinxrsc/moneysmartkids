@@ -19,6 +19,16 @@ class Cohort extends Model
         return $this->belongsTo(Centre::class);
     }
 
+    public function students(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(Child::class);
+    }
+
+    public function isFull(): bool
+    {
+        return $this->capacity !== null && $this->students()->count() >= $this->capacity;
+    }
+
     public function teachers(): BelongsToMany
     {
         return $this->belongsToMany(User::class, 'cohort_teacher')->withPivot('role');

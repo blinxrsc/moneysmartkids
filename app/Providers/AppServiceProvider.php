@@ -11,6 +11,9 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        $this->app->bind(\App\Services\Sms\SmsSender::class, fn () => match (config('services.sms.driver')) {
+            default => new \App\Services\Sms\LogSmsSender,
+        });
         $this->app->bind(PaymentGateway::class, fn () => match (config('services.payment_gateway')) {
             'billplz' => new BillplzGateway,
             default => new SimulatedGateway,

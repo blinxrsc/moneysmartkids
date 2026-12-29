@@ -3,28 +3,30 @@ import { Link, router, useForm } from '@inertiajs/react';
 import { motion } from 'framer-motion';
 import ParentLayout from '../../Layouts/ParentLayout';
 import { ago, bp, date, Empty, Modal, Pop, rm, Stat, StatusChip } from '../../Components/ui';
+import ChildProfileFields from '../../Components/ChildProfileFields';
 
 const freeAvatars = ['🐷', '🐱', '🐶'];
 
-function AddChild({ open, onClose }) {
-    const form = useForm({ name: '', age: 8, avatar: '🐷' });
+function AddChild({ open, onClose, centres, defaultCentre }) {
+    const form = useForm({ name: '', dob: '', gender: '', avatar: '🐷', centre_id: defaultCentre ?? (centres.length === 1 ? centres[0].id : ''), consent: false });
     return (
         <Modal open={open} onClose={onClose} title="Add a child 🎉">
             <form onSubmit={(e) => { e.preventDefault(); form.post(route('parent.children.store'), { onSuccess: () => { form.reset(); onClose(); } }); }}>
-                <label className="label">First name or nickname</label>
-                <input className="input" value={form.data.name} onChange={(e) => form.setData('name', e.target.value)} />
-                {form.errors.name && <p className="mt-1 text-sm font-bold text-rose-500">{form.errors.name}</p>}
-                <label className="label mt-4">Age</label>
-                <input type="number" min="5" max="13" className="input" value={form.data.age} onChange={(e) => form.setData('age', e.target.value)} />
+                <ChildProfileFields form={form} centres={centres} />
                 <label className="label mt-4">Pick an avatar</label>
                 <div className="flex gap-3">
                     {freeAvatars.map((a) => (
                         <button type="button" key={a} onClick={() => form.setData('avatar', a)}
-                            className={`grid h-16 w-16 place-items-center rounded-2xl text-4xl ${form.data.avatar === a ? 'bg-amber-200 ring-4 ring-amber-400' : 'bg-slate-100'}`}>{a}</button>
+                            className={`grid h-14 w-14 place-items-center rounded-2xl text-3xl ${form.data.avatar === a ? 'bg-amber-200 ring-4 ring-amber-400' : 'bg-slate-100'}`}>{a}</button>
                     ))}
                 </div>
-                <p className="mt-2 text-sm text-slate-500">More avatars can be bought with Bonus Points inside the app.</p>
-                <button className="btn-primary mt-6 w-full" disabled={form.processing}>Add child</button>
+                <label className="mt-4 flex items-start gap-3 text-sm text-slate-600">
+                    <input type="checkbox" className="mt-1 h-5 w-5 accent-emerald-500" checked={form.data.consent} onChange={(e) => form.setData('consent', e.target.checked)} />
+                    <span>I am this child's parent or guardian, and I agree to Money Smart Kids and the centre keeping their name, date of birth and learning progress.</span>
+                </label>
+                {form.errors.consent && <p className="mt-1 text-sm font-bold text-rose-500">{form.errors.consent}</p>}
+                <p className="mt-2 text-xs text-slate-500">We'll place your child in this month's class for their age group at the centre. If it's full, the centre will place them.</p>
+                <button className="btn-primary mt-5 w-full" disabled={form.processing}>Add child</button>
             </form>
         </Modal>
     );
@@ -60,7 +62,7 @@ function Approve({ r, onClose }) {
     );
 }
 
-export default function Dashboard({ subscription, children, missions, chores, redemptions, activity }) {
+export default function Dashboard({ subscription, children, missions, chores, redemptions, activity, centres = [], defaultCentre = null }) {
     const [adding, setAdding] = useState(false);
     const [approving, setApproving] = useState(null);
     const totalPoints = children.reduce((s, c) => s + c.total_points, 0);
@@ -102,10 +104,10 @@ export default function Dashboard({ subscription, children, missions, chores, re
 
             <section className="mt-8">
                 <div className="mb-3 flex items-center justify-between">
-                    <h2 className="text-2xl font-extrabold">Your children ({children.length}{subscription ? `/${subscription.max_children}` : ''}) 👨‍👩‍👧</h2>
-                    <button onClick={() => setAdding(true)} className="btn-primary btn-sm" disabled={!active}>+ Add child</button>
+                    <h2 className="text-2xl font-extrabold">Your children ({children.length}) 👨‍👩‍👧</h2>
+                    <button onClick={() => setAdding(true)} className="btn-primary btn-sm">+ Add child</button>
                 </div>
-                {children.length === 0 ? <Empty emoji="🐣">{active ? 'Add your first child to start the adventure.' : 'Choose a plan first, then add your children.'}</Empty> : (
+                {children.length === 0 ? <Empty emoji="🐣">Add your first child to start the adventure. Learning opens once you choose a plan.</Empty> : (
                     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                         {children.map((c, i) => (
                             <Pop key={c.id} delay={i * 0.05} className="card">
@@ -114,6 +116,7 @@ export default function Dashboard({ subscription, children, missions, chores, re
                                     <div className="flex-1">
                                         <div className="font-display text-2xl font-extrabold">{c.name}</div>
                                         <div className="text-sm font-bold text-slate-500">Age {c.age} · Level {c.level} · {c.xp} XP</div>
+                                        <div className="text-xs text-slate-500">🏫 {c.centre?.name ?? 'No centre yet'} · {c.cohort ? `🗓️ ${c.cohort.name}` : '⏳ Waiting for a class'}</div>
                                     </div>
                                 </div>
                                 <div className="mt-3 flex flex-wrap gap-2">
@@ -198,7 +201,7 @@ export default function Dashboard({ subscription, children, missions, chores, re
                 )}
             </section>
 
-            <AddChild open={adding} onClose={() => setAdding(false)} />
+            <AddChild open={adding} onClose={() => setAdding(false)} centres={centres} defaultCentre={defaultCentre} />
             <Approve r={approving} onClose={() => setApproving(null)} />
         </ParentLayout>
     );

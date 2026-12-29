@@ -64,25 +64,50 @@ class AuthController extends Controller
         return Auth::check() ? redirect()->route('parent.dashboard') : redirect()->route('login', ['as' => 'kid']);
     }
 
+    /** Version of the privacy notice parents accept. Change it when the notice changes. */
+    public const CONSENT_VERSION = '2026-12';
+
     public function showRegister()
     {
-        return Inertia::render('Auth/Register');
+        return Inertia::render('Auth/Register', [
+            'centres' => \App\Models\Centre::openForRegistration()->orderBy('state')->orderBy('name')->get(['id', 'name', 'city', 'state']),
+        ]);
     }
 
+    /** FR-003: parent registers, chooses a licensee centre and accepts the privacy notice. */
     public function register(Request $request)
     {
+        $centresOpen = \App\Models\Centre::openForRegistration()->exists();
         $data = $request->validate([
             'name' => 'required|string|max:100',
             'email' => 'required|email|max:190|unique:users',
-            'phone' => 'nullable|string|max:30',
+            'phone' => ['required', 'string', 'max:30', function ($attr, $value, $fail) {
+                if (! \App\Services\VerificationService::normalisePhone($value)) {
+                    $fail('Enter a Malaysian mobile number, e.g. 012-345 6789.');
+                }
+            }],
+            'centre_id' => [$centresOpen ? 'required' : 'nullable', 'integer', function ($attr, $value, $fail) {
+                if ($value && ! \App\Models\Centre::openForRegistration()->whereKey($value)->exists()) {
+                    $fail('Please choose a centre from the list.');
+                }
+            }],
             'password' => ['required', 'confirmed', Password::min(8)],
             'consent' => 'accepted',
-        ], ['consent.accepted' => 'Please agree to the terms and the privacy notice.']);
-        $user = User::create([...collect($data)->except('consent')->all(), 'role' => 'parent']);
+        ], ['consent.accepted' => 'Please agree to the terms and the privacy notice.', 'centre_id.required' => 'Please choose your centre.']);
+        $user = User::create([
+            'name' => $data['name'],
+            'email' => strtolower($data['email']),
+            'phone' => $data['phone'],
+            'password' => $data['password'],
+            'role' => User::PARENT,
+            'centre_id' => $data['centre_id'] ?? null,
+        ]);
+        $user->forceFill(['consent_version' => self::CONSENT_VERSION, 'consented_at' => now()])->save();
+        \App\Models\AuditLog::record('parent.registered', $user, ['centre_id' => $user->centre_id, 'consent_version' => self::CONSENT_VERSION]);
         Auth::login($user);
         $request->session()->regenerate();
 
-        return redirect()->route('parent.billing')->with('success', 'Welcome to Money Smart Kids! Pick a plan to get started.');
+        return redirect()->route('verify.show')->with('success', 'Welcome to Money Smart Kids! Please verify your email or phone.');
     }
 
     public function logout(Request $request)

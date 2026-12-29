@@ -46,6 +46,17 @@ class Centre extends Model
         return $this->hasMany(User::class)->where('role', User::TEACHER);
     }
 
+    public function students(): HasMany
+    {
+        return $this->hasMany(Child::class);
+    }
+
+    /** Centres parents can choose when registering. */
+    public static function openForRegistration()
+    {
+        return static::where('status', 'active')->where(fn ($q) => $q->whereNull('licence_end')->orWhereDate('licence_end', '>=', today()));
+    }
+
     public function cohorts(): HasMany
     {
         return $this->hasMany(Cohort::class);
@@ -103,6 +114,7 @@ class Centre extends Model
             'outstanding' => $this->outstandingCents() / 100,
             'teachers_count' => $this->teachers()->count(),
             'cohorts_count' => $this->cohorts()->count(),
+            'students_count' => $this->students()->count(),
         ];
     }
 }

@@ -10,11 +10,11 @@ export default function Parents({ parents }) {
                     <tbody>
                         {parents.data.map((p) => (
                             <tr key={p.id} className="border-t">
-                                <td className="p-3 font-bold">{p.name}</td>
+                                <td className="p-3 font-bold">{p.name} {p.verified ? <span title="Verified" className="text-emerald-500">✓</span> : <span className="chip bg-amber-100 text-xs text-amber-700">unverified</span>}</td>
                                 <td className="text-sm">{p.email}<br />{p.phone}</td>
                                 <td>{p.plan || '—'}</td>
                                 <td>{p.status ? <span className="chip bg-slate-100">{p.status}</span> : '—'}</td>
-                                <td>{p.children.map((c) => `${c.avatar} ${c.name} (${c.age})`).join(', ')}</td>
+                                <td className="text-sm">{p.children.map((c) => <div key={c.id ?? c.name}>{c.avatar} {c.name} ({c.age ?? '—'}) <span className="text-slate-500">· {c.centre ?? 'no centre'}{c.cohort ? ` · ${c.cohort}` : ''}</span></div>)}</td>
                                 <td className="text-sm">{p.joined}</td>
                             </tr>
                         ))}

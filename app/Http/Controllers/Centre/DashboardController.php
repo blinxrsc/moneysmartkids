@@ -27,8 +27,8 @@ class DashboardController extends Controller
                 'package_detail' => $centre->package?->only(['name', 'duration_months', 'max_students', 'description', 'features']),
             ] : null,
             'fees' => $centre ? $centre->licenceFees()->latest()->get()->map->toUi() : [],
-            'cohorts' => $centre ? $centre->cohorts()->withCount('teachers')->orderByDesc('intake_month')->limit(6)->get()
-                ->map(fn ($c) => ['id' => $c->id, 'name' => $c->name, 'status' => $c->status, 'teachers_count' => $c->teachers_count]) : [],
+            'cohorts' => $centre ? $centre->cohorts()->withCount(['teachers', 'students'])->orderByDesc('intake_month')->limit(6)->get()
+                ->map(fn ($c) => ['id' => $c->id, 'name' => $c->name, 'status' => $c->status, 'teachers_count' => $c->teachers_count, 'students_count' => $c->students_count, 'capacity' => $c->capacity]) : [],
         ]);
     }
 

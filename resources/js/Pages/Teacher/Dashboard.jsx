@@ -17,9 +17,16 @@ export default function Dashboard({ centre, cohorts, modules }) {
                     <h2 className="mb-3 text-xl font-extrabold">My cohorts</h2>
                     {cohorts.length === 0 ? <Empty emoji="🗓️">You haven't been assigned to a cohort yet.</Empty> : (
                         <ul className="divide-y">{cohorts.map((c) => (
-                            <li key={c.id} className="flex items-center justify-between py-2">
-                                <span className="font-semibold">{c.name} {c.role === 'lead' && <span className="chip ml-1 bg-amber-100 text-amber-800">Lead</span>}</span>
-                                <CohortStatus status={c.status} />
+                            <li key={c.id} className="py-3">
+                                <div className="flex items-center justify-between">
+                                    <span className="font-semibold">{c.name} {c.role === 'lead' && <span className="chip ml-1 bg-amber-100 text-amber-800">Lead</span>}</span>
+                                    <span className="flex items-center gap-2 text-sm text-slate-500">{c.students.length} students <CohortStatus status={c.status} /></span>
+                                </div>
+                                {c.students.length > 0 && (
+                                    <ul className="mt-2 space-y-1 rounded-xl bg-slate-50 p-2 text-sm">{c.students.map((s) => (
+                                        <li key={s.id} className="flex justify-between gap-2"><span>{s.avatar} <b>{s.name}</b> · {s.age ?? '—'} yrs</span><span className="text-slate-500">{s.parent}{s.phone ? ` · ${s.phone}` : ''}</span></li>
+                                    ))}</ul>
+                                )}
                             </li>
                         ))}</ul>
                     )}

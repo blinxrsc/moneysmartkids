@@ -140,6 +140,7 @@ class RewardsFlowTest extends TestCase
     public function test_parent_cannot_touch_another_familys_child(): void
     {
         $other = User::create(['name' => 'O', 'email' => 'o@x.test', 'password' => 'password', 'role' => 'parent']);
+        $other->forceFill(['email_verified_at' => now()])->save();
         $this->actingAs($other)->get(route('parent.children.show', $this->child))->assertNotFound();
     }
 
@@ -150,12 +151,15 @@ class RewardsFlowTest extends TestCase
         $this->post(route('kid.login'), ['code' => 'AAA-111'])->assertSessionHasErrors('code');
     }
 
-    public function test_child_limit_follows_plan(): void
+    public function test_parent_can_add_children_without_a_plan_limit(): void
     {
+        // URS: subscriptions are per child (Module 3), so adding profiles is no longer capped by the family plan.
+        $centre = \App\Models\Centre::create(['code' => 'MSK-0009', 'name' => 'C', 'status' => 'active', 'royalty_hq_percent' => 60]);
+        $this->parent->forceFill(['email_verified_at' => now()])->save();
         $this->actingAs($this->parent);
-        $this->post(route('parent.children.store'), ['name' => 'B', 'age' => 8, 'avatar' => '🐷']);
-        $this->post(route('parent.children.store'), ['name' => 'C', 'age' => 8, 'avatar' => '🐷']);
-        $this->post(route('parent.children.store'), ['name' => 'D', 'age' => 8, 'avatar' => '🐷'])->assertSessionHasErrors('name');
-        $this->assertSame(3, $this->parent->children()->count());
+        foreach (['B', 'C', 'D'] as $name) {
+            $this->post(route('parent.children.store'), ['name' => $name, 'dob' => now()->subYears(8)->toDateString(), 'gender' => 'female', 'avatar' => '🐷', 'centre_id' => $centre->id, 'consent' => true])->assertSessionHasNoErrors();
+        }
+        $this->assertSame(4, $this->parent->children()->count());
     }
 }

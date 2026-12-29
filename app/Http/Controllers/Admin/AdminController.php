@@ -217,7 +217,8 @@ class AdminController extends Controller
             'parents' => User::where('role', 'parent')->with(['subscription.plan', 'children'])->latest()->paginate(30)->through(fn ($u) => [
                 'id' => $u->id, 'name' => $u->name, 'email' => $u->email, 'phone' => $u->phone, 'joined' => $u->created_at->toDateString(),
                 'plan' => $u->subscription?->plan->name, 'status' => $u->subscription?->effectiveStatus(),
-                'children' => $u->children->map(fn ($c) => ['name' => $c->name, 'age' => $c->age, 'avatar' => $c->avatar]),
+                'children' => $u->children->map(fn ($c) => ['name' => $c->name, 'age' => $c->age, 'avatar' => $c->avatar, 'centre' => $c->centre?->code, 'cohort' => $c->cohort?->name]),
+                'verified' => $u->hasVerifiedContact(),
             ]),
         ]);
     }

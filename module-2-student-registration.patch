@@ -1,0 +1,1825 @@
+From 07fd8362b483c3cf331d2527cf087f7efe23d127 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 27 Dec 2026 03:17:44 +0800
+Subject: [PATCH] Module 2: Student Registration (FR-003, FR-004)
+
+- Parent sign-up with Malaysian phone, centre and PDPA consent (versioned)
+- Email or SMS 6-digit verification before using the parent area
+  (10 min expiry, 5 tries, 60 s resend), test mode for staging
+- Child profile: date of birth (ages 5-13), gender, centre, consent;
+  age group derived from date of birth; parents can edit profiles
+- Automatic placement into the open cohort for centre and age group;
+  HQ/licensee Students page to filter and place children
+- Students shown on cohorts, licensee dashboard, teacher dashboard and
+  HQ families list; per-plan child limit removed
+- 10 new feature tests (30 total)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SVgnrgNDWdoBGdJQCxTNE5
+---
+ .env.example                                  |   2 +
+ README.md                                     |  19 ++
+ .../Controllers/Admin/AdminController.php     |   3 +-
+ app/Http/Controllers/AuthController.php       |  35 +++-
+ .../Centre/DashboardController.php            |   4 +-
+ .../Controllers/Manage/CohortController.php   |   4 +-
+ .../Controllers/Manage/StudentController.php  |  63 +++++++
+ .../Controllers/Parent/ChildController.php    |  81 +++++++--
+ .../Parent/DashboardController.php            |   2 +
+ .../Teacher/DashboardController.php           |   3 +-
+ .../Controllers/VerificationController.php    |  58 ++++++
+ app/Http/Middleware/EnsureContactVerified.php |  20 +++
+ app/Http/Middleware/HandleInertiaRequests.php |   1 +
+ app/Mail/VerificationCodeMail.php             |  25 +++
+ app/Models/Centre.php                         |  12 ++
+ app/Models/Child.php                          |  40 ++++-
+ app/Models/Cohort.php                         |  10 ++
+ app/Models/User.php                           |   8 +
+ app/Models/VerificationCode.php               |  18 ++
+ app/Providers/AppServiceProvider.php          |   3 +
+ app/Services/EnrolmentService.php             |  58 ++++++
+ app/Services/Sms/LogSmsSender.php             |  17 ++
+ app/Services/Sms/SmsSender.php                |   9 +
+ app/Services/VerificationService.php          |  93 ++++++++++
+ bootstrap/app.php                             |   1 +
+ config/services.php                           |   8 +
+ ..._12_27_000100_add_student_registration.php |  56 ++++++
+ database/seeders/DatabaseSeeder.php           |  11 +-
+ .../js/Components/ChildProfileFields.jsx      |  62 +++++++
+ resources/js/Layouts/StaffLayout.jsx          |   2 +
+ resources/js/Pages/Admin/Parents.jsx          |   4 +-
+ resources/js/Pages/Auth/Register.jsx          |  23 ++-
+ resources/js/Pages/Auth/Verify.jsx            |  71 ++++++++
+ resources/js/Pages/Centre/Dashboard.jsx       |   2 +-
+ resources/js/Pages/Manage/Cohorts.jsx         |   2 +-
+ resources/js/Pages/Manage/Students.jsx        |  77 ++++++++
+ resources/js/Pages/Parent/ChildDetail.jsx     |  18 +-
+ resources/js/Pages/Parent/Dashboard.jsx       |  33 ++--
+ resources/js/Pages/Teacher/Dashboard.jsx      |  13 +-
+ routes/web.php                                |  15 +-
+ tests/Feature/RewardsFlowTest.php             |  14 +-
+ tests/Feature/StudentRegistrationTest.php     | 169 ++++++++++++++++++
+ 42 files changed, 1108 insertions(+), 61 deletions(-)
+ create mode 100644 app/Http/Controllers/Manage/StudentController.php
+ create mode 100644 app/Http/Controllers/VerificationController.php
+ create mode 100644 app/Http/Middleware/EnsureContactVerified.php
+ create mode 100644 app/Mail/VerificationCodeMail.php
+ create mode 100644 app/Models/VerificationCode.php
+ create mode 100644 app/Services/EnrolmentService.php
+ create mode 100644 app/Services/Sms/LogSmsSender.php
+ create mode 100644 app/Services/Sms/SmsSender.php
+ create mode 100644 app/Services/VerificationService.php
+ create mode 100644 database/migrations/2026_12_27_000100_add_student_registration.php
+ create mode 100644 resources/js/Components/ChildProfileFields.jsx
+ create mode 100644 resources/js/Pages/Auth/Verify.jsx
+ create mode 100644 resources/js/Pages/Manage/Students.jsx
+ create mode 100644 tests/Feature/StudentRegistrationTest.php
+
+diff --git a/.env.example b/.env.example
+index 794bbfa..c491a3b 100644
+--- a/.env.example
++++ b/.env.example
+@@ -66,3 +66,5 @@ VITE_APP_NAME="${APP_NAME}"
+ 
+ # Payments: "simulated" marks checkouts paid instantly (for testing). Set to "billplz" or "toyyibpay" once integrated.
+ PAYMENT_GATEWAY=simulated
++SMS_DRIVER=log
++VERIFICATION_TEST_MODE=false
+diff --git a/README.md b/README.md
+index b55f4b4..3d2b6a0 100644
+--- a/README.md
++++ b/README.md
+@@ -94,6 +94,25 @@ ## MSK LMS 2027 — Module 1: Centre & Cohort Management
+ 
+ **Deploying this update:** pull the code, then `composer install`, `npm install && npm run build`, `php artisan migrate`, `php artisan db:seed --class=CentreSeeder` (adds the two licence packages and a demo centre; skip or delete the demo users in production), and `php artisan optimize:clear && php artisan config:cache && php artisan route:cache`.
+ 
++## MSK LMS 2027 — Module 2: Student Registration
++
++Built against the URS (FR-003, FR-004).
++
++- **Parent sign-up** asks for name, email, a Malaysian mobile number, the parent's centre and PDPA consent (version and time are stored). Before using the parent area the parent must verify the email **or** the phone with a 6-digit code (valid 10 minutes, 5 tries, a new code at most every 60 seconds). The phone number can be corrected on the verify screen.
++- **Child profile:** first name, date of birth (ages 5 to 13), boy or girl, avatar, centre, and the parent's consent for that child. The age group (Little Savers 5–7, Smart Spenders 8–10, Young Investors 11–13) comes from the date of birth. Parents can edit the profile from the child's page. Changing the centre takes the child out of their cohort.
++- **Cohort placement:** a new child is placed automatically in the open cohort (planned or active, this month or later, not full) for their centre and age group. If none exists, the child waits, and HQ and the licensee place them from **Students** (`/manage/students`), which filters by centre, cohort, "not in a cohort yet" and name or email. Teachers see the students in each of their cohorts.
++- Parents can add children before choosing a plan. The per-plan child limit is gone; learning still needs an active plan.
++
++**Settings (.env):**
++
++| Key | Meaning |
++| --- | --- |
++| `MAIL_MAILER`, `MAIL_HOST` … | Email codes are sent through Laravel mail. With `log`, they only go to `storage/logs`. |
++| `SMS_DRIVER=log` | SMS codes are written to the log. A real SMS gateway (for example a Malaysian bulk SMS provider) plugs in as another `App\Services\Sms\SmsSender`. |
++| `VERIFICATION_TEST_MODE=false` | When `true`, the code is also shown on screen. For testing only; keep it `false` in production. |
++
++**Deploying this update:** pull, `composer install`, `npm install && npm run build`, `php artisan migrate`, then `php artisan optimize:clear && php artisan config:cache && php artisan route:cache`. Existing parents count as unverified until they verify once; existing children keep working, and their centre and date of birth can be added from the child's page.
++
+ ## How the flow works
+ 
+ 1. **Parent** registers → starts the 14-day free trial or picks a paid plan → pays (FPX) → adds children (each gets an access code).
+diff --git a/app/Http/Controllers/Admin/AdminController.php b/app/Http/Controllers/Admin/AdminController.php
+index 524d52f..c74e804 100644
+--- a/app/Http/Controllers/Admin/AdminController.php
++++ b/app/Http/Controllers/Admin/AdminController.php
+@@ -217,7 +217,8 @@ public function parents()
+             'parents' => User::where('role', 'parent')->with(['subscription.plan', 'children'])->latest()->paginate(30)->through(fn ($u) => [
+                 'id' => $u->id, 'name' => $u->name, 'email' => $u->email, 'phone' => $u->phone, 'joined' => $u->created_at->toDateString(),
+                 'plan' => $u->subscription?->plan->name, 'status' => $u->subscription?->effectiveStatus(),
+-                'children' => $u->children->map(fn ($c) => ['name' => $c->name, 'age' => $c->age, 'avatar' => $c->avatar]),
++                'children' => $u->children->map(fn ($c) => ['name' => $c->name, 'age' => $c->age, 'avatar' => $c->avatar, 'centre' => $c->centre?->code, 'cohort' => $c->cohort?->name]),
++                'verified' => $u->hasVerifiedContact(),
+             ]),
+         ]);
+     }
+diff --git a/app/Http/Controllers/AuthController.php b/app/Http/Controllers/AuthController.php
+index d833e66..2cf1fba 100644
+--- a/app/Http/Controllers/AuthController.php
++++ b/app/Http/Controllers/AuthController.php
+@@ -64,25 +64,50 @@ public function kidLogout(Request $request)
+         return Auth::check() ? redirect()->route('parent.dashboard') : redirect()->route('login', ['as' => 'kid']);
+     }
+ 
++    /** Version of the privacy notice parents accept. Change it when the notice changes. */
++    public const CONSENT_VERSION = '2026-12';
++
+     public function showRegister()
+     {
+-        return Inertia::render('Auth/Register');
++        return Inertia::render('Auth/Register', [
++            'centres' => \App\Models\Centre::openForRegistration()->orderBy('state')->orderBy('name')->get(['id', 'name', 'city', 'state']),
++        ]);
+     }
+ 
++    /** FR-003: parent registers, chooses a licensee centre and accepts the privacy notice. */
+     public function register(Request $request)
+     {
++        $centresOpen = \App\Models\Centre::openForRegistration()->exists();
+         $data = $request->validate([
+             'name' => 'required|string|max:100',
+             'email' => 'required|email|max:190|unique:users',
+-            'phone' => 'nullable|string|max:30',
++            'phone' => ['required', 'string', 'max:30', function ($attr, $value, $fail) {
++                if (! \App\Services\VerificationService::normalisePhone($value)) {
++                    $fail('Enter a Malaysian mobile number, e.g. 012-345 6789.');
++                }
++            }],
++            'centre_id' => [$centresOpen ? 'required' : 'nullable', 'integer', function ($attr, $value, $fail) {
++                if ($value && ! \App\Models\Centre::openForRegistration()->whereKey($value)->exists()) {
++                    $fail('Please choose a centre from the list.');
++                }
++            }],
+             'password' => ['required', 'confirmed', Password::min(8)],
+             'consent' => 'accepted',
+-        ], ['consent.accepted' => 'Please agree to the terms and the privacy notice.']);
+-        $user = User::create([...collect($data)->except('consent')->all(), 'role' => 'parent']);
++        ], ['consent.accepted' => 'Please agree to the terms and the privacy notice.', 'centre_id.required' => 'Please choose your centre.']);
++        $user = User::create([
++            'name' => $data['name'],
++            'email' => strtolower($data['email']),
++            'phone' => $data['phone'],
++            'password' => $data['password'],
++            'role' => User::PARENT,
++            'centre_id' => $data['centre_id'] ?? null,
++        ]);
++        $user->forceFill(['consent_version' => self::CONSENT_VERSION, 'consented_at' => now()])->save();
++        \App\Models\AuditLog::record('parent.registered', $user, ['centre_id' => $user->centre_id, 'consent_version' => self::CONSENT_VERSION]);
+         Auth::login($user);
+         $request->session()->regenerate();
+ 
+-        return redirect()->route('parent.billing')->with('success', 'Welcome to Money Smart Kids! Pick a plan to get started.');
++        return redirect()->route('verify.show')->with('success', 'Welcome to Money Smart Kids! Please verify your email or phone.');
+     }
+ 
+     public function logout(Request $request)
+diff --git a/app/Http/Controllers/Centre/DashboardController.php b/app/Http/Controllers/Centre/DashboardController.php
+index f0c04e6..6a2ef5c 100644
+--- a/app/Http/Controllers/Centre/DashboardController.php
++++ b/app/Http/Controllers/Centre/DashboardController.php
+@@ -27,8 +27,8 @@ public function index(Request $request)
+                 'package_detail' => $centre->package?->only(['name', 'duration_months', 'max_students', 'description', 'features']),
+             ] : null,
+             'fees' => $centre ? $centre->licenceFees()->latest()->get()->map->toUi() : [],
+-            'cohorts' => $centre ? $centre->cohorts()->withCount('teachers')->orderByDesc('intake_month')->limit(6)->get()
+-                ->map(fn ($c) => ['id' => $c->id, 'name' => $c->name, 'status' => $c->status, 'teachers_count' => $c->teachers_count]) : [],
++            'cohorts' => $centre ? $centre->cohorts()->withCount(['teachers', 'students'])->orderByDesc('intake_month')->limit(6)->get()
++                ->map(fn ($c) => ['id' => $c->id, 'name' => $c->name, 'status' => $c->status, 'teachers_count' => $c->teachers_count, 'students_count' => $c->students_count, 'capacity' => $c->capacity]) : [],
+         ]);
+     }
+ 
+diff --git a/app/Http/Controllers/Manage/CohortController.php b/app/Http/Controllers/Manage/CohortController.php
+index d390e97..d7ec648 100644
+--- a/app/Http/Controllers/Manage/CohortController.php
++++ b/app/Http/Controllers/Manage/CohortController.php
+@@ -27,7 +27,7 @@ public function index(Request $request)
+     {
+         $ids = $request->user()->manageableCentreIds();
+         $centreId = $request->integer('centre') ?: null;
+-        $cohorts = Cohort::with(['centre:id,code,name', 'teachers:id,name'])
++        $cohorts = Cohort::with(['centre:id,code,name', 'teachers:id,name'])->withCount('students')
+             ->when($ids !== null, fn ($q) => $q->whereIn('centre_id', $ids))
+             ->when($centreId, fn ($q) => $q->where('centre_id', $centreId))
+             ->orderByDesc('intake_month')->orderBy('age_group')->get();
+@@ -35,7 +35,7 @@ public function index(Request $request)
+ 
+         return Inertia::render('Manage/Cohorts', [
+             'cohorts' => $cohorts->map(fn (Cohort $c) => [
+-                'id' => $c->id, 'name' => $c->name, 'status' => $c->status, 'age_group' => $c->age_group, 'capacity' => $c->capacity, 'notes' => $c->notes,
++                'id' => $c->id, 'name' => $c->name, 'status' => $c->status, 'age_group' => $c->age_group, 'capacity' => $c->capacity, 'notes' => $c->notes, 'students_count' => $c->students_count,
+                 'intake_month' => $c->intake_month->format('Y-m'),
+                 'centre' => $c->centre->only(['id', 'code', 'name']),
+                 'teachers' => $c->teachers->map(fn ($t) => ['id' => $t->id, 'name' => $t->name, 'role' => $t->pivot->role]),
+diff --git a/app/Http/Controllers/Manage/StudentController.php b/app/Http/Controllers/Manage/StudentController.php
+new file mode 100644
+index 0000000..e655aae
+--- /dev/null
++++ b/app/Http/Controllers/Manage/StudentController.php
+@@ -0,0 +1,63 @@
++<?php
++
++namespace App\Http\Controllers\Manage;
++
++use App\Http\Controllers\Controller;
++use App\Models\Centre;
++use App\Models\Child;
++use App\Models\Cohort;
++use App\Services\EnrolmentService;
++use Illuminate\Http\Request;
++use Inertia\Inertia;
++
++/** Students at a centre: HQ sees all centres, licensees only their own. Place students in cohorts. */
++class StudentController extends Controller
++{
++    public function index(Request $request)
++    {
++        $ids = $request->user()->manageableCentreIds();
++        $centreId = $request->integer('centre') ?: null;
++        $cohortFilter = $request->query('cohort');          // cohort id, or "none" for unassigned
++        $search = trim((string) $request->query('q'));
++
++        $students = Child::with(['parent:id,name,email,phone', 'centre:id,code,name', 'cohort:id,name,status'])
++            ->whereNotNull('centre_id')
++            ->when($ids !== null, fn ($q) => $q->whereIn('centre_id', $ids))
++            ->when($centreId, fn ($q) => $q->where('centre_id', $centreId))
++            ->when($cohortFilter === 'none', fn ($q) => $q->whereNull('cohort_id'))
++            ->when($cohortFilter && $cohortFilter !== 'none', fn ($q) => $q->where('cohort_id', (int) $cohortFilter))
++            ->when($search !== '', function ($q) use ($search) {
++                $like = '%'.mb_strtolower($search).'%';
++                $q->where(fn ($w) => $w->whereRaw('LOWER(name) LIKE ?', [$like])
++                    ->orWhereHas('parent', fn ($p) => $p->whereRaw('LOWER(name) LIKE ?', [$like])->orWhereRaw('LOWER(email) LIKE ?', [$like])));
++            })
++            ->orderBy('cohort_id')->orderBy('name')->limit(500)->get();
++
++        $centres = Centre::when($ids !== null, fn ($q) => $q->whereIn('id', $ids))->orderBy('name')->get(['id', 'code', 'name']);
++
++        return Inertia::render('Manage/Students', [
++            'students' => $students->map(fn (Child $c) => [
++                'id' => $c->id, 'name' => $c->name, 'avatar' => $c->avatar, 'age' => $c->age, 'dob' => $c->dob?->toDateString(),
++                'gender' => $c->gender, 'age_group' => $c->tierKey(), 'created_at' => $c->created_at->toDateString(),
++                'centre' => $c->centre?->only(['id', 'code', 'name']),
++                'cohort' => $c->cohort?->only(['id', 'name', 'status']),
++                'parent' => $c->parent?->only(['name', 'email', 'phone']),
++            ]),
++            'centres' => $centres,
++            'cohorts' => Cohort::withCount('students')->whereIn('centre_id', $centres->pluck('id'))->whereIn('status', ['planned', 'active'])
++                ->orderByDesc('intake_month')->get(['id', 'name', 'centre_id', 'age_group', 'capacity', 'status']),
++            'tiers' => \App\Models\LearningModule::TIERS,
++            'filters' => ['centre' => $centreId, 'cohort' => $cohortFilter, 'q' => $search],
++            'unassigned' => Child::whereNotNull('centre_id')->whereNull('cohort_id')->when($ids !== null, fn ($q) => $q->whereIn('centre_id', $ids))->count(),
++        ]);
++    }
++
++    public function assign(Request $request, Child $child, EnrolmentService $enrolment)
++    {
++        abort_unless($request->user()->canManageCentre($child->centre_id), 404);
++        $cohortId = $request->validate(['cohort_id' => 'nullable|integer|exists:cohorts,id'])['cohort_id'] ?? null;
++        $enrolment->assign($child, $cohortId ? Cohort::findOrFail($cohortId) : null);
++
++        return back()->with('success', $cohortId ? "{$child->name} moved to the class." : "{$child->name} removed from the class.");
++    }
++}
+diff --git a/app/Http/Controllers/Parent/ChildController.php b/app/Http/Controllers/Parent/ChildController.php
+index 4a2116d..80f9119 100644
+--- a/app/Http/Controllers/Parent/ChildController.php
++++ b/app/Http/Controllers/Parent/ChildController.php
+@@ -20,23 +20,81 @@ private function own(Request $request, Child $child): Child
+         return $child;
+     }
+ 
+-    public function store(Request $request)
++    /** FR-004 child profile fields, shared by add and edit. */
++    private function profileRules(Request $request, bool $creating): array
+     {
+-        $user = $request->user();
+-        $data = $request->validate([
++        $min = now()->subYears(Child::MAX_AGE + 1)->addDay()->toDateString();   // at most 13 years old
++        $max = now()->subYears(Child::MIN_AGE)->toDateString();                   // at least 5 years old
++
++        return [
+             'name' => 'required|string|max:40',
+-            'age' => 'required|integer|min:5|max:13',
+-            'avatar' => 'required|string|in:'.implode(',', array_keys(array_filter(Child::AVATARS, fn ($p) => $p === 0))),
++            'dob' => "required|date|after_or_equal:{$min}|before_or_equal:{$max}",
++            'gender' => 'required|in:'.implode(',', array_keys(Child::GENDERS)),
++            'avatar' => $creating ? 'required|string|in:'.implode(',', array_keys(array_filter(Child::AVATARS, fn ($p) => $p === 0))) : 'nullable',
++            'centre_id' => ['required', 'integer', function ($attr, $value, $fail) {
++                if (! \App\Models\Centre::openForRegistration()->whereKey($value)->exists()) {
++                    $fail('Please choose a centre from the list.');
++                }
++            }],
++            'consent' => $creating ? 'accepted' : 'nullable',
++        ];
++    }
++
++    private function profileMessages(): array
++    {
++        return [
++            'dob.after_or_equal' => 'Money Smart Kids is for children aged 5 to 13.',
++            'dob.before_or_equal' => 'Money Smart Kids is for children aged 5 to 13.',
++            'consent.accepted' => "Please confirm you agree to us keeping your child's details.",
++        ];
++    }
++
++    public function store(Request $request, \App\Services\EnrolmentService $enrolment)
++    {
++        $user = $request->user();
++        $data = $request->validate($this->profileRules($request, true), $this->profileMessages());
++        $age = \Illuminate\Support\Carbon::parse($data['dob'])->age;
++        $child = $user->children()->create([
++            'name' => $data['name'],
++            'dob' => $data['dob'],
++            'age' => $age,
++            'gender' => $data['gender'],
++            'age_group' => Child::ageGroupFor($age),
++            'avatar' => $data['avatar'],
++            'centre_id' => $data['centre_id'],
++            'access_code' => Child::newAccessCode(),
++            'consented_at' => now(),
+         ]);
+-        if (! $user->activeSubscription()) {
+-            return redirect()->route('parent.billing')->withErrors(['plan' => 'Start a plan first to add your children.']);
++        \App\Models\AuditLog::record('student.registered', $child, ['centre_id' => $child->centre_id, 'age_group' => $child->age_group]);
++        $cohort = $enrolment->autoAssign($child);
++        if ($user->centre_id === null) {
++            $user->forceFill(['centre_id' => $child->centre_id])->save();
++        }
++
++        return back()->with('success', $cohort
++            ? "{$child->name} has joined the {$cohort->name} class! 🎉"
++            : "{$child->name} has been registered. The centre will place them in a class soon. 🎉");
++    }
++
++    public function update(Request $request, Child $child, \App\Services\EnrolmentService $enrolment)
++    {
++        $this->own($request, $child);
++        $data = $request->validate($this->profileRules($request, false), $this->profileMessages());
++        $age = \Illuminate\Support\Carbon::parse($data['dob'])->age;
++        $child->fill(['name' => $data['name'], 'dob' => $data['dob'], 'age' => $age, 'gender' => $data['gender'], 'age_group' => Child::ageGroupFor($age)]);
++        $movedCentre = (int) $data['centre_id'] !== $child->centre_id;
++        if ($movedCentre) {
++            $child->centre_id = (int) $data['centre_id'];
++            $child->cohort_id = null;   // the new centre places the child in one of its own classes
+         }
+-        if ($user->children()->count() >= $user->childLimit()) {
+-            return back()->withErrors(['name' => "Your plan allows {$user->childLimit()} ".str('child')->plural($user->childLimit()).'. Upgrade to add more.']);
++        $changes = collect($child->getDirty())->except('updated_at')->all();
++        $child->save();
++        \App\Models\AuditLog::record('student.updated', $child, $changes);
++        if ($movedCentre) {
++            $enrolment->autoAssign($child);
+         }
+-        $user->children()->create([...$data, 'access_code' => Child::newAccessCode()]);
+ 
+-        return back()->with('success', "{$data['name']} has joined the adventure! 🎉");
++        return back()->with('success', "{$child->name}'s profile saved.");
+     }
+ 
+     public function show(Request $request, Child $child)
+@@ -46,6 +104,7 @@ public function show(Request $request, Child $child)
+ 
+         return Inertia::render('Parent/ChildDetail', [
+             'child' => $child->summary(),
++            'centres' => \App\Models\Centre::openForRegistration()->orderBy('name')->get(['id', 'name', 'city', 'state']),
+             'modules' => LearningModule::where('is_published', true)->orderBy('number')->get()->map(fn ($m) => [
+                 'id' => $m->id, 'number' => $m->number, 'title' => $m->title, 'emoji' => $m->emoji, 'bonus_points' => $m->bonus_points,
+                 'tier' => $m->tier, 'mission' => $m->mission,
+diff --git a/app/Http/Controllers/Parent/DashboardController.php b/app/Http/Controllers/Parent/DashboardController.php
+index 8b3a9c1..81afa5c 100644
+--- a/app/Http/Controllers/Parent/DashboardController.php
++++ b/app/Http/Controllers/Parent/DashboardController.php
+@@ -31,6 +31,8 @@ public function index(Request $request)
+                 'max_children' => $sub->plan->max_children,
+             ] : null,
+             'children' => $children->map->summary(),
++            'centres' => \App\Models\Centre::openForRegistration()->orderBy('name')->get(['id', 'name', 'city', 'state']),
++            'defaultCentre' => $user->centre_id,
+             'missions' => ModuleProgress::with(['child:id,name,avatar', 'module:id,title,emoji,mission'])
+                 ->whereIn('child_id', $ids)->where('mission_status', 'submitted')->latest('updated_at')->get()
+                 ->map(fn ($p) => ['id' => $p->id, 'child' => $p->child, 'module' => $p->module, 'note' => $p->mission_note]),
+diff --git a/app/Http/Controllers/Teacher/DashboardController.php b/app/Http/Controllers/Teacher/DashboardController.php
+index b78f5f0..5e67a8c 100644
+--- a/app/Http/Controllers/Teacher/DashboardController.php
++++ b/app/Http/Controllers/Teacher/DashboardController.php
+@@ -11,12 +11,13 @@ class DashboardController extends Controller
+ {
+     public function index(Request $request)
+     {
+-        $user = $request->user()->load(['centre', 'cohorts', 'teachingModules']);
++        $user = $request->user()->load(['centre', 'cohorts.students.parent:id,name,phone', 'teachingModules']);
+ 
+         return Inertia::render('Teacher/Dashboard', [
+             'centre' => $user->centre?->only(['code', 'name', 'city', 'state']),
+             'cohorts' => $user->cohorts->sortByDesc('intake_month')->values()->map(fn ($c) => [
+                 'id' => $c->id, 'name' => $c->name, 'status' => $c->status, 'role' => $c->pivot->role, 'capacity' => $c->capacity,
++                'students' => $c->students->sortBy('name')->values()->map(fn ($s) => ['id' => $s->id, 'name' => $s->name, 'avatar' => $s->avatar, 'age' => $s->age, 'parent' => $s->parent?->name, 'phone' => $s->parent?->phone]),
+             ]),
+             'modules' => $user->teachingModules->sortBy('number')->values()->map->only(['id', 'number', 'title', 'emoji', 'summary']),
+         ]);
+diff --git a/app/Http/Controllers/VerificationController.php b/app/Http/Controllers/VerificationController.php
+new file mode 100644
+index 0000000..fee05fb
+--- /dev/null
++++ b/app/Http/Controllers/VerificationController.php
+@@ -0,0 +1,58 @@
++<?php
++
++namespace App\Http\Controllers;
++
++use App\Services\VerificationService;
++use Illuminate\Http\Request;
++use Inertia\Inertia;
++
++/** FR-003: verify email / phone with a one-time code. */
++class VerificationController extends Controller
++{
++    public function show(Request $request)
++    {
++        $user = $request->user();
++
++        return Inertia::render('Auth/Verify', [
++            'email' => $user->email,
++            'phone' => $user->phone,
++            'emailVerified' => (bool) $user->email_verified_at,
++            'phoneVerified' => (bool) $user->phone_verified_at,
++            'testMode' => (bool) config('services.verification_test_mode'),
++        ]);
++    }
++
++    public function send(Request $request, VerificationService $verification)
++    {
++        $channel = $request->validate(['channel' => 'required|in:email,phone'])['channel'];
++        $code = $verification->send($request->user(), $channel);
++        $where = $channel === 'email' ? 'your email' : 'your phone';
++        $msg = "We sent a 6-digit code to {$where}.";
++        if (config('services.verification_test_mode')) {
++            $msg .= " (Test mode: the code is {$code}.)";
++        }
++
++        return back()->with('success', $msg)->with('codeSent', $channel);
++    }
++
++    public function confirm(Request $request, VerificationService $verification)
++    {
++        $data = $request->validate(['channel' => 'required|in:email,phone', 'code' => 'required|digits:6']);
++        $verification->verify($request->user(), $data['channel'], $data['code']);
++
++        return redirect()->route('parent.dashboard')->with('success', 'Verified! Now add your children.')->with('celebrate', true);
++    }
++
++    /** Lets a parent fix a mistyped phone number before verifying it. */
++    public function updatePhone(Request $request)
++    {
++        $data = $request->validate(['phone' => ['required', 'string', 'max:30', function ($attr, $value, $fail) {
++            if (! VerificationService::normalisePhone($value)) {
++                $fail('Enter a Malaysian mobile number, e.g. 012-345 6789.');
++            }
++        }]]);
++        $request->user()->forceFill(['phone' => $data['phone'], 'phone_verified_at' => null])->save();
++
++        return back()->with('success', 'Phone number updated.');
++    }
++}
+diff --git a/app/Http/Middleware/EnsureContactVerified.php b/app/Http/Middleware/EnsureContactVerified.php
+new file mode 100644
+index 0000000..d915902
+--- /dev/null
++++ b/app/Http/Middleware/EnsureContactVerified.php
+@@ -0,0 +1,20 @@
++<?php
++
++namespace App\Http\Middleware;
++
++use Closure;
++use Illuminate\Http\Request;
++
++/** Parents must verify their email or phone before using the parent area (FR-003). */
++class EnsureContactVerified
++{
++    public function handle(Request $request, Closure $next)
++    {
++        $user = $request->user();
++        if ($user && $user->role === \App\Models\User::PARENT && ! $user->hasVerifiedContact()) {
++            return redirect()->route('verify.show');
++        }
++
++        return $next($request);
++    }
++}
+diff --git a/app/Http/Middleware/HandleInertiaRequests.php b/app/Http/Middleware/HandleInertiaRequests.php
+index 2bcad89..2a93cf3 100644
+--- a/app/Http/Middleware/HandleInertiaRequests.php
++++ b/app/Http/Middleware/HandleInertiaRequests.php
+@@ -25,6 +25,7 @@ public function share(Request $request): array
+                 'celebrate' => fn () => $request->session()->get('celebrate'),
+                 'quizResult' => fn () => $request->session()->get('quizResult'),
+                 'tempPassword' => fn () => $request->session()->get('tempPassword'),
++                'codeSent' => fn () => $request->session()->get('codeSent'),
+             ],
+         ]);
+     }
+diff --git a/app/Mail/VerificationCodeMail.php b/app/Mail/VerificationCodeMail.php
+new file mode 100644
+index 0000000..b986885
+--- /dev/null
++++ b/app/Mail/VerificationCodeMail.php
+@@ -0,0 +1,25 @@
++<?php
++
++namespace App\Mail;
++
++use Illuminate\Bus\Queueable;
++use Illuminate\Mail\Mailable;
++use Illuminate\Mail\Mailables\Content;
++use Illuminate\Mail\Mailables\Envelope;
++
++class VerificationCodeMail extends Mailable
++{
++    use Queueable;
++
++    public function __construct(public string $code, public string $name) {}
++
++    public function envelope(): Envelope
++    {
++        return new Envelope(subject: "Your Money Smart Kids code: {$this->code}");
++    }
++
++    public function content(): Content
++    {
++        return new Content(htmlString: "<p>Hi ".e($this->name).",</p><p>Your Money Smart Kids verification code is:</p><p style=\"font-size:28px;font-weight:bold;letter-spacing:6px\">{$this->code}</p><p>It expires in 10 minutes. If you didn't ask for it, you can ignore this email.</p>");
++    }
++}
+diff --git a/app/Models/Centre.php b/app/Models/Centre.php
+index 6a56c2e..950f741 100644
+--- a/app/Models/Centre.php
++++ b/app/Models/Centre.php
+@@ -46,6 +46,17 @@ public function teachers(): HasMany
+         return $this->hasMany(User::class)->where('role', User::TEACHER);
+     }
+ 
++    public function students(): HasMany
++    {
++        return $this->hasMany(Child::class);
++    }
++
++    /** Centres parents can choose when registering. */
++    public static function openForRegistration()
++    {
++        return static::where('status', 'active')->where(fn ($q) => $q->whereNull('licence_end')->orWhereDate('licence_end', '>=', today()));
++    }
++
+     public function cohorts(): HasMany
+     {
+         return $this->hasMany(Cohort::class);
+@@ -103,6 +114,7 @@ public function summary(): array
+             'outstanding' => $this->outstandingCents() / 100,
+             'teachers_count' => $this->teachers()->count(),
+             'cohorts_count' => $this->cohorts()->count(),
++            'students_count' => $this->students()->count(),
+         ];
+     }
+ }
+diff --git a/app/Models/Child.php b/app/Models/Child.php
+index 4a0c712..72251f5 100644
+--- a/app/Models/Child.php
++++ b/app/Models/Child.php
+@@ -11,7 +11,28 @@ class Child extends Model
+ {
+     protected $guarded = [];
+ 
+-    protected $casts = ['last_active_on' => 'date', 'owned_avatars' => 'array'];
++    protected $casts = ['last_active_on' => 'date', 'owned_avatars' => 'array', 'dob' => 'date', 'consented_at' => 'datetime'];
++
++    public const GENDERS = ['male' => 'Boy', 'female' => 'Girl'];
++
++    /** Ages the programme accepts (URS: kids 5–13). */
++    public const MIN_AGE = 5;
++
++    public const MAX_AGE = 13;
++
++    /** Age group key for an age, matching LearningModule::TIERS. */
++    public static function ageGroupFor(int $age): string
++    {
++        return $age <= 7 ? 'little' : ($age <= 10 ? 'smart' : 'young');
++    }
++
++    /** Age is worked out from date of birth when we have it, so it stays right as the child grows. */
++    protected function age(): \Illuminate\Database\Eloquent\Casts\Attribute
++    {
++        return \Illuminate\Database\Eloquent\Casts\Attribute::get(function ($value, array $attributes) {
++            return ! empty($attributes['dob']) ? \Illuminate\Support\Carbon::parse($attributes['dob'])->age : (int) $value;
++        });
++    }
+ 
+     /** Avatars kids can buy with Pocket points. */
+     public const AVATARS = ['🐷' => 0, '🐱' => 0, '🐶' => 0, '🦊' => 150, '🐼' => 200, '🐸' => 200, '🦁' => 300, '🐯' => 300, '🤖' => 400, '🦄' => 500, '🐉' => 500, '👑' => 800];
+@@ -35,6 +56,16 @@ public function parent(): BelongsTo
+         return $this->belongsTo(User::class, 'parent_id');
+     }
+ 
++    public function centre(): BelongsTo
++    {
++        return $this->belongsTo(Centre::class);
++    }
++
++    public function cohort(): BelongsTo
++    {
++        return $this->belongsTo(Cohort::class);
++    }
++
+     public function progress(): HasMany
+     {
+         return $this->hasMany(ModuleProgress::class);
+@@ -72,7 +103,7 @@ public function level(): int
+ 
+     public function tierKey(): string
+     {
+-        return $this->age <= 7 ? 'little' : ($this->age <= 10 ? 'smart' : 'young');
++        return $this->age_group ?: self::ageGroupFor($this->age);
+     }
+ 
+     /** @return array{pocket:int, vault:int, locked:int, held:int} */
+@@ -102,6 +133,11 @@ public function summary(): array
+             'id' => $this->id,
+             'name' => $this->name,
+             'age' => $this->age,
++            'dob' => $this->dob?->toDateString(),
++            'gender' => $this->gender,
++            'age_group' => $this->tierKey(),
++            'centre' => $this->centre ? ['id' => $this->centre->id, 'code' => $this->centre->code, 'name' => $this->centre->name] : null,
++            'cohort' => $this->cohort ? ['id' => $this->cohort->id, 'name' => $this->cohort->name, 'status' => $this->cohort->status] : null,
+             'avatar' => $this->avatar,
+             'access_code' => $this->access_code,
+             'xp' => $this->xp,
+diff --git a/app/Models/Cohort.php b/app/Models/Cohort.php
+index a68e3f2..6c0c61b 100644
+--- a/app/Models/Cohort.php
++++ b/app/Models/Cohort.php
+@@ -19,6 +19,16 @@ public function centre(): BelongsTo
+         return $this->belongsTo(Centre::class);
+     }
+ 
++    public function students(): \Illuminate\Database\Eloquent\Relations\HasMany
++    {
++        return $this->hasMany(Child::class);
++    }
++
++    public function isFull(): bool
++    {
++        return $this->capacity !== null && $this->students()->count() >= $this->capacity;
++    }
++
+     public function teachers(): BelongsToMany
+     {
+         return $this->belongsToMany(User::class, 'cohort_teacher')->withPivot('role');
+diff --git a/app/Models/User.php b/app/Models/User.php
+index b729b09..b882b3a 100644
+--- a/app/Models/User.php
++++ b/app/Models/User.php
+@@ -42,6 +42,8 @@ protected function casts(): array
+     {
+         return [
+             'email_verified_at' => 'datetime',
++            'phone_verified_at' => 'datetime',
++            'consented_at' => 'datetime',
+             'password' => 'hashed',
+             'is_active' => 'boolean',
+             'must_change_password' => 'boolean',
+@@ -54,6 +56,12 @@ public function isAdmin(): bool
+         return $this->role === 'admin';
+     }
+ 
++    /** FR-003: a parent must verify their email or phone before adding children or paying. */
++    public function hasVerifiedContact(): bool
++    {
++        return $this->email_verified_at !== null || $this->phone_verified_at !== null;
++    }
++
+     /** Route name of this user's home page after login. */
+     public function homeRoute(): string
+     {
+diff --git a/app/Models/VerificationCode.php b/app/Models/VerificationCode.php
+new file mode 100644
+index 0000000..cc0a929
+--- /dev/null
++++ b/app/Models/VerificationCode.php
+@@ -0,0 +1,18 @@
++<?php
++
++namespace App\Models;
++
++use Illuminate\Database\Eloquent\Model;
++
++class VerificationCode extends Model
++{
++    protected $guarded = [];
++
++    protected $casts = ['expires_at' => 'datetime', 'used_at' => 'datetime'];
++
++    public const TTL_MINUTES = 10;
++
++    public const MAX_ATTEMPTS = 5;
++
++    public const RESEND_SECONDS = 60;
++}
+diff --git a/app/Providers/AppServiceProvider.php b/app/Providers/AppServiceProvider.php
+index 8a79c65..e2e6876 100644
+--- a/app/Providers/AppServiceProvider.php
++++ b/app/Providers/AppServiceProvider.php
+@@ -11,6 +11,9 @@ class AppServiceProvider extends ServiceProvider
+ {
+     public function register(): void
+     {
++        $this->app->bind(\App\Services\Sms\SmsSender::class, fn () => match (config('services.sms.driver')) {
++            default => new \App\Services\Sms\LogSmsSender,
++        });
+         $this->app->bind(PaymentGateway::class, fn () => match (config('services.payment_gateway')) {
+             'billplz' => new BillplzGateway,
+             default => new SimulatedGateway,
+diff --git a/app/Services/EnrolmentService.php b/app/Services/EnrolmentService.php
+new file mode 100644
+index 0000000..bc0f587
+--- /dev/null
++++ b/app/Services/EnrolmentService.php
+@@ -0,0 +1,58 @@
++<?php
++
++namespace App\Services;
++
++use App\Models\AuditLog;
++use App\Models\Child;
++use App\Models\Cohort;
++use Illuminate\Validation\ValidationException;
++
++/** Places a student in a cohort at their centre (rolling monthly intake). */
++class EnrolmentService
++{
++    /**
++     * Finds the best open cohort for the child: same centre and age group, this month's
++     * intake first, then the nearest upcoming one, skipping full cohorts.
++     */
++    public function suggestCohort(Child $child): ?Cohort
++    {
++        if (! $child->centre_id) {
++            return null;
++        }
++        $thisMonth = now()->startOfMonth()->toDateString();
++
++        return Cohort::where('centre_id', $child->centre_id)
++            ->where('age_group', $child->tierKey())
++            ->whereIn('status', ['planned', 'active'])
++            ->whereDate('intake_month', '>=', $thisMonth)
++            ->orderBy('intake_month')
++            ->get()
++            ->first(fn (Cohort $c) => ! $c->isFull());
++    }
++
++    /** Auto-assign on registration. Returns the cohort, or null when the centre will assign one. */
++    public function autoAssign(Child $child): ?Cohort
++    {
++        $cohort = $this->suggestCohort($child);
++        if ($cohort) {
++            $child->update(['cohort_id' => $cohort->id]);
++            AuditLog::record('student.cohort_assigned', $child, ['cohort' => $cohort->name, 'by' => 'auto']);
++        }
++
++        return $cohort;
++    }
++
++    /** Manual assignment by HQ or the licensee. */
++    public function assign(Child $child, ?Cohort $cohort): void
++    {
++        if ($cohort && $cohort->centre_id !== $child->centre_id) {
++            throw ValidationException::withMessages(['cohort_id' => 'That cohort belongs to a different centre.']);
++        }
++        if ($cohort && $cohort->id !== $child->cohort_id && $cohort->isFull()) {
++            throw ValidationException::withMessages(['cohort_id' => "{$cohort->name} is full."]);
++        }
++        $from = $child->cohort?->name;
++        $child->update(['cohort_id' => $cohort?->id]);
++        AuditLog::record('student.cohort_assigned', $child, ['from' => $from, 'to' => $cohort?->name, 'by' => 'manual']);
++    }
++}
+diff --git a/app/Services/Sms/LogSmsSender.php b/app/Services/Sms/LogSmsSender.php
+new file mode 100644
+index 0000000..31fcef8
+--- /dev/null
++++ b/app/Services/Sms/LogSmsSender.php
+@@ -0,0 +1,17 @@
++<?php
++
++namespace App\Services\Sms;
++
++use Illuminate\Support\Facades\Log;
++
++/**
++ * Default SMS driver: writes messages to the Laravel log instead of sending them.
++ * Swap for a real SMS provider by setting SMS_DRIVER and adding a class here.
++ */
++class LogSmsSender implements SmsSender
++{
++    public function send(string $phone, string $message): void
++    {
++        Log::info('SMS (not sent, log driver)', ['to' => $phone, 'message' => $message]);
++    }
++}
+diff --git a/app/Services/Sms/SmsSender.php b/app/Services/Sms/SmsSender.php
+new file mode 100644
+index 0000000..a622485
+--- /dev/null
++++ b/app/Services/Sms/SmsSender.php
+@@ -0,0 +1,9 @@
++<?php
++
++namespace App\Services\Sms;
++
++interface SmsSender
++{
++    /** Send a text message to a Malaysian mobile number (e.g. 60123456789). */
++    public function send(string $phone, string $message): void;
++}
+diff --git a/app/Services/VerificationService.php b/app/Services/VerificationService.php
+new file mode 100644
+index 0000000..b554aa3
+--- /dev/null
++++ b/app/Services/VerificationService.php
+@@ -0,0 +1,93 @@
++<?php
++
++namespace App\Services;
++
++use App\Mail\VerificationCodeMail;
++use App\Models\AuditLog;
++use App\Models\User;
++use App\Models\VerificationCode;
++use App\Services\Sms\SmsSender;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Support\Facades\Hash;
++use Illuminate\Support\Facades\Mail;
++use Illuminate\Validation\ValidationException;
++
++/** FR-003: verify a parent's email or phone with a 6-digit code. */
++class VerificationService
++{
++    public function __construct(private SmsSender $sms) {}
++
++    /** Normalises Malaysian numbers to 60XXXXXXXXX (e.g. "012-345 6789" → "60123456789"). */
++    public static function normalisePhone(?string $phone): ?string
++    {
++        if (! $phone) {
++            return null;
++        }
++        $digits = preg_replace('/\D+/', '', $phone);
++        if (str_starts_with($digits, '0')) {
++            $digits = '6'.$digits;
++        }
++
++        return preg_match('/^60\d{8,10}$/', $digits) ? $digits : null;
++    }
++
++    /** @return string the code, returned only so test mode can show it on screen */
++    public function send(User $user, string $channel): string
++    {
++        $destination = $channel === 'email' ? $user->email : self::normalisePhone($user->phone);
++        if (! $destination) {
++            throw ValidationException::withMessages(['phone' => 'Add a valid Malaysian mobile number first, e.g. 012-345 6789.']);
++        }
++        $recent = VerificationCode::where('user_id', $user->id)->where('channel', $channel)
++            ->where('created_at', '>', now()->subSeconds(VerificationCode::RESEND_SECONDS))->exists();
++        if ($recent) {
++            throw ValidationException::withMessages(['code' => 'Please wait a minute before asking for another code.']);
++        }
++        $code = (string) random_int(100000, 999999);
++        VerificationCode::where('user_id', $user->id)->where('channel', $channel)->whereNull('used_at')->delete();
++        VerificationCode::create([
++            'user_id' => $user->id,
++            'channel' => $channel,
++            'destination' => $destination,
++            'code_hash' => Hash::make($code),
++            'expires_at' => now()->addMinutes(VerificationCode::TTL_MINUTES),
++        ]);
++        if ($channel === 'email') {
++            Mail::to($destination)->send(new VerificationCodeMail($code, $user->name));
++        } else {
++            $this->sms->send($destination, "Money Smart Kids code: {$code}. Expires in 10 minutes.");
++        }
++
++        return $code;
++    }
++
++    public function verify(User $user, string $channel, string $code): void
++    {
++        // The transaction returns an error message instead of throwing, so a wrong
++        // attempt is still counted (a throw inside it would roll the count back).
++        $error = DB::transaction(function () use ($user, $channel, $code) {
++            $record = VerificationCode::where('user_id', $user->id)->where('channel', $channel)->whereNull('used_at')
++                ->latest('id')->lockForUpdate()->first();
++            if (! $record || $record->expires_at->isPast()) {
++                return 'This code has expired. Ask for a new one.';
++            }
++            if ($record->attempts >= VerificationCode::MAX_ATTEMPTS) {
++                return 'Too many tries. Ask for a new code.';
++            }
++            if (! Hash::check(trim($code), $record->code_hash)) {
++                $record->increment('attempts');
++
++                return 'That code is not right. Please try again.';
++            }
++            $record->update(['used_at' => now()]);
++            $field = $channel === 'email' ? 'email_verified_at' : 'phone_verified_at';
++            $user->forceFill([$field => now()])->save();
++            AuditLog::record("user.{$channel}_verified", $user);
++
++            return null;
++        });
++        if ($error) {
++            throw ValidationException::withMessages(['code' => $error]);
++        }
++    }
++}
+diff --git a/bootstrap/app.php b/bootstrap/app.php
+index 745acfb..6e55e03 100644
+--- a/bootstrap/app.php
++++ b/bootstrap/app.php
+@@ -19,6 +19,7 @@
+         $middleware->alias([
+             'role' => \App\Http\Middleware\EnsureRole::class,
+             'kid' => \App\Http\Middleware\EnsureKid::class,
++            'contact.verified' => \App\Http\Middleware\EnsureContactVerified::class,
+         ]);
+         $middleware->redirectGuestsTo(fn () => route('login'));
+         $middleware->redirectUsersTo(fn ($request) => route($request->user()?->homeRoute() ?? 'parent.dashboard'));
+diff --git a/config/services.php b/config/services.php
+index da7a29f..f817ec8 100644
+--- a/config/services.php
++++ b/config/services.php
+@@ -37,6 +37,14 @@
+ 
+     'payment_gateway' => env('PAYMENT_GATEWAY', 'simulated'),
+ 
++    // SMS for phone verification. "log" writes to the Laravel log; add a provider class to send real SMS.
++    'sms' => [
++        'driver' => env('SMS_DRIVER', 'log'),
++    ],
++
++    // Show verification codes on screen (for staging / testing without email or SMS set up). Never on in production.
++    'verification_test_mode' => env('VERIFICATION_TEST_MODE', false),
++
+     'billplz' => [
+         'key' => env('BILLPLZ_API_KEY'),
+         'collection_id' => env('BILLPLZ_COLLECTION_ID'),
+diff --git a/database/migrations/2026_12_27_000100_add_student_registration.php b/database/migrations/2026_12_27_000100_add_student_registration.php
+new file mode 100644
+index 0000000..da54ecb
+--- /dev/null
++++ b/database/migrations/2026_12_27_000100_add_student_registration.php
+@@ -0,0 +1,56 @@
++<?php
++
++use Illuminate\Database\Migrations\Migration;
++use Illuminate\Database\Schema\Blueprint;
++use Illuminate\Support\Facades\Schema;
++
++/**
++ * URS Module 2: Student Registration (FR-003 parent registration, FR-004 child profile).
++ */
++return new class extends Migration
++{
++    public function up(): void
++    {
++        Schema::table('users', function (Blueprint $table) {
++            $table->timestamp('phone_verified_at')->nullable()->after('email_verified_at');
++            $table->string('consent_version')->nullable()->after('phone_verified_at');   // PDPA notice version accepted
++            $table->timestamp('consented_at')->nullable()->after('consent_version');
++        });
++
++        Schema::table('children', function (Blueprint $table) {
++            $table->date('dob')->nullable()->after('name');
++            $table->string('gender')->nullable()->after('dob');                     // male | female
++            $table->string('age_group')->nullable()->after('age');                  // little | smart | young
++            $table->foreignId('centre_id')->nullable()->after('parent_id')->constrained()->nullOnDelete();
++            $table->foreignId('cohort_id')->nullable()->after('centre_id')->constrained()->nullOnDelete();
++            $table->timestamp('consented_at')->nullable();                          // parent consent for this child's data
++        });
++
++        // One-time codes for email and phone verification.
++        Schema::create('verification_codes', function (Blueprint $table) {
++            $table->id();
++            $table->foreignId('user_id')->constrained()->cascadeOnDelete();
++            $table->string('channel');                                              // email | phone
++            $table->string('destination');                                          // the email or phone it was sent to
++            $table->string('code_hash');
++            $table->unsignedTinyInteger('attempts')->default(0);
++            $table->timestamp('expires_at');
++            $table->timestamp('used_at')->nullable();
++            $table->timestamps();
++            $table->index(['user_id', 'channel']);
++        });
++    }
++
++    public function down(): void
++    {
++        Schema::dropIfExists('verification_codes');
++        Schema::table('children', function (Blueprint $table) {
++            $table->dropConstrainedForeignId('cohort_id');
++            $table->dropConstrainedForeignId('centre_id');
++            $table->dropColumn(['dob', 'gender', 'age_group', 'consented_at']);
++        });
++        Schema::table('users', function (Blueprint $table) {
++            $table->dropColumn(['phone_verified_at', 'consent_version', 'consented_at']);
++        });
++    }
++};
+diff --git a/database/seeders/DatabaseSeeder.php b/database/seeders/DatabaseSeeder.php
+index ed2335b..e49ea8d 100644
+--- a/database/seeders/DatabaseSeeder.php
++++ b/database/seeders/DatabaseSeeder.php
+@@ -39,14 +39,19 @@ public function run(): void
+         User::updateOrCreate(['email' => 'admin@moneysmartkids.test'], ['name' => 'Program Admin', 'password' => 'password', 'role' => 'admin']);
+ 
+         // Demo family so the app has something to show.
+-        $parent = User::updateOrCreate(['email' => 'parent@moneysmartkids.test'], ['name' => 'Demo Parent', 'password' => 'password', 'role' => 'parent']);
++        $demoCentre = \App\Models\Centre::where('code', 'MSK-0001')->first();
++        $parent = User::updateOrCreate(['email' => 'parent@moneysmartkids.test'], ['name' => 'Demo Parent', 'password' => 'password', 'role' => 'parent', 'phone' => '012-3456789', 'centre_id' => $demoCentre?->id]);
++        $parent->forceFill(['email_verified_at' => now(), 'consent_version' => '2026-12', 'consented_at' => now()])->save();
+         if (! $parent->subscriptions()->exists()) {
+             $parent->subscriptions()->create(['plan_id' => Plan::where('slug', 'family')->value('id'), 'status' => 'active', 'current_period_end' => now()->addMonth()]);
+         }
+         if (! $parent->children()->exists()) {
+             $points = app(PointsService::class);
+-            $aina = $parent->children()->create(['name' => 'Aina', 'age' => 9, 'avatar' => '🐱', 'access_code' => 'AIN-A01', 'xp' => 0]);
+-            $parent->children()->create(['name' => 'Danial', 'age' => 12, 'avatar' => '🦊', 'access_code' => 'DAN-12X', 'xp' => 0, 'owned_avatars' => ['🦊']]);
++            $aina = $parent->children()->create(['name' => 'Aina', 'dob' => now()->subYears(9)->subMonths(3)->toDateString(), 'gender' => 'female', 'age' => 9, 'age_group' => 'smart', 'centre_id' => $demoCentre?->id, 'consented_at' => now(), 'avatar' => '🐱', 'access_code' => 'AIN-A01', 'xp' => 0]);
++            $danial = $parent->children()->create(['name' => 'Danial', 'dob' => now()->subYears(12)->subMonths(5)->toDateString(), 'gender' => 'male', 'age' => 12, 'age_group' => 'young', 'centre_id' => $demoCentre?->id, 'consented_at' => now(), 'avatar' => '🦊', 'access_code' => 'DAN-12X', 'xp' => 0, 'owned_avatars' => ['🦊']]);
++            $enrolment = app(\App\Services\EnrolmentService::class);
++            $enrolment->autoAssign($aina);     // joins this month's Smart Spenders cohort
++            $enrolment->autoAssign($danial);   // no Young Investors cohort yet: waits for the centre
+             $points->credit($aina, 'pocket', 250, 'module', 'Welcome bonus (demo)');
+             $points->credit($aina, 'vault', 1200, 'module', 'Saved points (demo)');
+             $aina->update(['xp' => 1450]);
+diff --git a/resources/js/Components/ChildProfileFields.jsx b/resources/js/Components/ChildProfileFields.jsx
+new file mode 100644
+index 0000000..faae59e
+--- /dev/null
++++ b/resources/js/Components/ChildProfileFields.jsx
+@@ -0,0 +1,62 @@
++/** FR-004 child profile fields: name, date of birth (sets age group), gender, centre. */
++
++const TIERS = { little: ['🐣', 'Little Savers', '5–7'], smart: ['🛒', 'Smart Spenders', '8–10'], young: ['📈', 'Young Investors', '11–13'] };
++
++export function ageFrom(dob) {
++    if (!dob) return null;
++    const d = new Date(dob + 'T00:00:00');
++    const now = new Date();
++    let age = now.getFullYear() - d.getFullYear();
++    if (now.getMonth() < d.getMonth() || (now.getMonth() === d.getMonth() && now.getDate() < d.getDate())) age--;
++    return age;
++}
++
++export const groupFor = (age) => (age === null ? null : age <= 7 ? 'little' : age <= 10 ? 'smart' : 'young');
++
++const err = (form, k) => form.errors[k] && <p className="mt-1 text-sm font-bold text-rose-500">{form.errors[k]}</p>;
++
++export default function ChildProfileFields({ form, centres }) {
++    const age = ageFrom(form.data.dob);
++    const group = age !== null && age >= 5 && age <= 13 ? groupFor(age) : null;
++    const today = new Date();
++    const iso = (y) => new Date(today.getFullYear() - y, today.getMonth(), today.getDate()).toISOString().slice(0, 10);
++    return (
++        <div className="space-y-4">
++            <div>
++                <label className="label">First name or nickname</label>
++                <input className="input" value={form.data.name} onChange={(e) => form.setData('name', e.target.value)} />
++                {err(form, 'name')}
++            </div>
++            <div className="grid gap-4 sm:grid-cols-2">
++                <div>
++                    <label className="label">Date of birth</label>
++                    <input type="date" className="input" min={iso(14)} max={iso(5)} value={form.data.dob} onChange={(e) => form.setData('dob', e.target.value)} />
++                    {err(form, 'dob')}
++                </div>
++                <div>
++                    <label className="label">Boy or girl</label>
++                    <div className="flex gap-2">
++                        {[['male', '👦 Boy'], ['female', '👧 Girl']].map(([k, l]) => (
++                            <button type="button" key={k} onClick={() => form.setData('gender', k)}
++                                className={`flex-1 rounded-2xl border-4 py-2.5 font-bold ${form.data.gender === k ? 'border-sky-400 bg-sky-50' : 'border-slate-100'}`}>{l}</button>
++                        ))}
++                    </div>
++                    {err(form, 'gender')}
++                </div>
++            </div>
++            {age !== null && (
++                <div className={`rounded-2xl p-3 text-sm font-bold ${group ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-700'}`}>
++                    {group ? `${TIERS[group][0]} Age ${age} → ${TIERS[group][1]} (${TIERS[group][2]})` : 'Money Smart Kids is for children aged 5 to 13.'}
++                </div>
++            )}
++            <div>
++                <label className="label">Centre</label>
++                <select className="input" value={form.data.centre_id ?? ''} onChange={(e) => form.setData('centre_id', e.target.value)}>
++                    <option value="">Choose a centre…</option>
++                    {centres.map((c) => <option key={c.id} value={c.id}>{c.name}{c.city ? ` · ${c.city}` : ''}</option>)}
++                </select>
++                {err(form, 'centre_id')}
++            </div>
++        </div>
++    );
++}
+diff --git a/resources/js/Layouts/StaffLayout.jsx b/resources/js/Layouts/StaffLayout.jsx
+index cdc9597..2788a44 100644
+--- a/resources/js/Layouts/StaffLayout.jsx
++++ b/resources/js/Layouts/StaffLayout.jsx
+@@ -9,6 +9,7 @@ const NAV = {
+         ['admin.centres.index', 'admin.centres.*', '🏫', 'Centres'],
+         ['manage.teachers.index', 'manage.teachers.*', '👩‍🏫', 'Teachers'],
+         ['manage.cohorts.index', 'manage.cohorts.*', '🗓️', 'Cohorts'],
++        ['manage.students.index', 'manage.students.*', '🎒', 'Students'],
+         ['admin.packages.index', 'admin.packages.*', '📦', 'Licence packages'],
+         ['admin.modules', 'admin.modules*', '📚', 'Modules & content'],
+         ['admin.redemptions', 'admin.redemptions*', '💸', 'Payouts'],
+@@ -19,6 +20,7 @@ const NAV = {
+         ['centre.dashboard', 'centre.dashboard', '🏫', 'My centre'],
+         ['manage.teachers.index', 'manage.teachers.*', '👩‍🏫', 'Teachers'],
+         ['manage.cohorts.index', 'manage.cohorts.*', '🗓️', 'Cohorts'],
++        ['manage.students.index', 'manage.students.*', '🎒', 'Students'],
+     ],
+     teacher: [['teacher.dashboard', 'teacher.dashboard', '🍎', 'My classes']],
+     trainer: [['teacher.dashboard', 'teacher.dashboard', '🍎', 'My classes']],
+diff --git a/resources/js/Pages/Admin/Parents.jsx b/resources/js/Pages/Admin/Parents.jsx
+index be1e552..61ba82f 100644
+--- a/resources/js/Pages/Admin/Parents.jsx
++++ b/resources/js/Pages/Admin/Parents.jsx
+@@ -10,11 +10,11 @@ export default function Parents({ parents }) {
+                     <tbody>
+                         {parents.data.map((p) => (
+                             <tr key={p.id} className="border-t">
+-                                <td className="p-3 font-bold">{p.name}</td>
++                                <td className="p-3 font-bold">{p.name} {p.verified ? <span title="Verified" className="text-emerald-500">✓</span> : <span className="chip bg-amber-100 text-xs text-amber-700">unverified</span>}</td>
+                                 <td className="text-sm">{p.email}<br />{p.phone}</td>
+                                 <td>{p.plan || '—'}</td>
+                                 <td>{p.status ? <span className="chip bg-slate-100">{p.status}</span> : '—'}</td>
+-                                <td>{p.children.map((c) => `${c.avatar} ${c.name} (${c.age})`).join(', ')}</td>
++                                <td className="text-sm">{p.children.map((c) => <div key={c.id ?? c.name}>{c.avatar} {c.name} ({c.age ?? '—'}) <span className="text-slate-500">· {c.centre ?? 'no centre'}{c.cohort ? ` · ${c.cohort}` : ''}</span></div>)}</td>
+                                 <td className="text-sm">{p.joined}</td>
+                             </tr>
+                         ))}
+diff --git a/resources/js/Pages/Auth/Register.jsx b/resources/js/Pages/Auth/Register.jsx
+index 4cec405..534d3de 100644
+--- a/resources/js/Pages/Auth/Register.jsx
++++ b/resources/js/Pages/Auth/Register.jsx
+@@ -2,8 +2,9 @@ import { Link, useForm } from '@inertiajs/react';
+ import PublicLayout from '../../Layouts/PublicLayout';
+ import { Mubin, Pop } from '../../Components/ui';
+ 
+-export default function Register() {
+-    const form = useForm({ name: '', email: '', phone: '', password: '', password_confirmation: '', consent: false });
++export default function Register({ centres = [] }) {
++    const form = useForm({ name: '', email: '', phone: '', centre_id: '', password: '', password_confirmation: '', consent: false });
++    const byState = centres.reduce((acc, c) => { (acc[c.state || 'Other'] ||= []).push(c); return acc; }, {});
+     const field = (key, label, type = 'text', auto) => (
+         <div className="mb-4">
+             <label className="label" htmlFor={key}>{label}</label>
+@@ -23,12 +24,26 @@ export default function Register() {
+                     <form onSubmit={(e) => { e.preventDefault(); form.post(route('register')); }}>
+                         {field('name', 'Your name', 'text', 'name')}
+                         {field('email', 'Email', 'email', 'email')}
+-                        {field('phone', 'Phone (optional)', 'tel', 'tel')}
++                        {field('phone', 'Mobile number', 'tel', 'tel')}
++                        {centres.length > 0 && (
++                            <div className="mb-4">
++                                <label className="label" htmlFor="centre_id">Your Money Smart Kids centre</label>
++                                <select id="centre_id" className="input" value={form.data.centre_id} onChange={(e) => form.setData('centre_id', e.target.value)}>
++                                    <option value="">Choose the centre near you…</option>
++                                    {Object.entries(byState).map(([state, list]) => (
++                                        <optgroup key={state} label={state}>
++                                            {list.map((c) => <option key={c.id} value={c.id}>{c.name}{c.city ? ` · ${c.city}` : ''}</option>)}
++                                        </optgroup>
++                                    ))}
++                                </select>
++                                {form.errors.centre_id && <p className="mt-1 text-sm font-bold text-rose-500">{form.errors.centre_id}</p>}
++                            </div>
++                        )}
+                         {field('password', 'Password', 'password', 'new-password')}
+                         {field('password_confirmation', 'Confirm password', 'password', 'new-password')}
+                         <label className="flex items-start gap-3 text-sm text-slate-600">
+                             <input type="checkbox" className="mt-1 h-5 w-5 accent-emerald-500" checked={form.data.consent} onChange={(e) => form.setData('consent', e.target.checked)} />
+-                            <span>I am the parent or guardian. I agree to the terms and consent to Money Smart Kids storing my children's first names, ages and learning progress (PDPA).</span>
++                            <span>I am the parent or guardian. I agree to the terms and the privacy notice, and consent to Money Smart Kids and my child's centre keeping my details and my children's names, dates of birth and learning progress under the PDPA.</span>
+                         </label>
+                         {form.errors.consent && <p className="mt-1 text-sm font-bold text-rose-500">{form.errors.consent}</p>}
+                         <button className="btn-primary mt-6 w-full" disabled={form.processing}>Create account 🎉</button>
+diff --git a/resources/js/Pages/Auth/Verify.jsx b/resources/js/Pages/Auth/Verify.jsx
+new file mode 100644
+index 0000000..b019c1e
+--- /dev/null
++++ b/resources/js/Pages/Auth/Verify.jsx
+@@ -0,0 +1,71 @@
++import { useState } from 'react';
++import { router, useForm, usePage } from '@inertiajs/react';
++import PublicLayout from '../../Layouts/PublicLayout';
++import { Mubin, Pop } from '../../Components/ui';
++
++function Channel({ channel, label, destination, verified, active, onPick }) {
++    return (
++        <button type="button" onClick={onPick} disabled={verified}
++            className={`flex-1 rounded-2xl border-4 p-4 text-left transition ${active ? 'border-sky-400 bg-sky-50' : 'border-slate-100 bg-white'} disabled:opacity-60`}>
++            <div className="text-2xl">{channel === 'email' ? '📧' : '📱'}</div>
++            <div className="font-display text-lg font-extrabold">{label}</div>
++            <div className="truncate text-sm text-slate-600">{destination || 'Not added'}</div>
++            {verified && <div className="chip mt-2 bg-emerald-100 text-emerald-700">✓ Verified</div>}
++        </button>
++    );
++}
++
++export default function Verify({ email, phone, emailVerified, phoneVerified, testMode }) {
++    const { flash } = usePage().props;
++    const [channel, setChannel] = useState(flash?.codeSent || 'email');
++    const [editPhone, setEditPhone] = useState(false);
++    const send = useForm({ channel });
++    const confirm = useForm({ channel, code: '' });
++    const phoneForm = useForm({ phone: phone || '' });
++    const sent = flash?.codeSent === channel;
++
++    const sendCode = () => router.post(route('verify.send'), { channel }, { preserveScroll: true, onStart: () => confirm.clearErrors() });
++
++    return (
++        <PublicLayout title="Verify your account">
++            <div className="grid items-center gap-10 py-6 md:grid-cols-2">
++                <div className="text-center md:text-left">
++                    <h1 className="text-4xl font-extrabold">One quick step ✅</h1>
++                    <p className="mt-3 text-lg text-slate-600">Verify your email <b>or</b> your phone so we know it's really you. We'll send a 6-digit code.</p>
++                    <Mubin size={200} className="mx-auto mt-6 md:mx-0" bubble="Almost there!" />
++                </div>
++                <Pop className="card">
++                    <div className="flex gap-3">
++                        <Channel channel="email" label="Email" destination={email} verified={emailVerified} active={channel === 'email'} onPick={() => setChannel('email')} />
++                        <Channel channel="phone" label="Phone (SMS)" destination={phone} verified={phoneVerified} active={channel === 'phone'} onPick={() => setChannel('phone')} />
++                    </div>
++
++                    {channel === 'phone' && (
++                        editPhone || !phone ? (
++                            <form className="mt-4 flex gap-2" onSubmit={(e) => { e.preventDefault(); phoneForm.put(route('verify.phone'), { preserveScroll: true, onSuccess: () => setEditPhone(false) }); }}>
++                                <input className="input" placeholder="012-345 6789" value={phoneForm.data.phone} onChange={(e) => phoneForm.setData('phone', e.target.value)} />
++                                <button className="btn-ghost btn-sm shrink-0">Save</button>
++                            </form>
++                        ) : <button className="mt-3 text-sm font-bold text-sky-600" onClick={() => setEditPhone(true)}>Wrong number? Change it</button>
++                    )}
++                    {phoneForm.errors.phone && <p className="mt-1 text-sm font-bold text-rose-500">{phoneForm.errors.phone}</p>}
++
++                    <button className="btn-sky mt-5 w-full" onClick={sendCode} disabled={send.processing || (channel === 'phone' && !phone)}>
++                        {sent ? 'Send a new code' : `Send code to my ${channel === 'email' ? 'email' : 'phone'}`}
++                    </button>
++
++                    <form className="mt-5" onSubmit={(e) => { e.preventDefault(); confirm.transform((d) => ({ ...d, channel })); confirm.post(route('verify.confirm'), { preserveScroll: true }); }}>
++                        <label className="label" htmlFor="code">6-digit code</label>
++                        <input id="code" inputMode="numeric" maxLength={6} autoComplete="one-time-code" className="input text-center font-display text-3xl font-extrabold tracking-[0.5em]"
++                            value={confirm.data.code} onChange={(e) => confirm.setData('code', e.target.value.replace(/\D/g, ''))} />
++                        {confirm.errors.code && <p className="mt-2 font-bold text-rose-500">{confirm.errors.code}</p>}
++                        <button className="btn-primary mt-4 w-full" disabled={confirm.data.code.length !== 6 || confirm.processing}>Verify</button>
++                    </form>
++                    <p className="mt-4 text-center text-sm text-slate-500">Codes expire after 10 minutes. Check your spam folder if the email doesn't arrive.</p>
++                    {testMode && <p className="mt-2 rounded-xl bg-amber-50 p-2 text-center text-xs font-bold text-amber-700">Test mode is on: codes are also shown on screen.</p>}
++                    <button className="mt-4 w-full text-sm font-bold text-slate-400" onClick={() => router.post(route('logout'))}>Log out</button>
++                </Pop>
++            </div>
++        </PublicLayout>
++    );
++}
+diff --git a/resources/js/Pages/Centre/Dashboard.jsx b/resources/js/Pages/Centre/Dashboard.jsx
+index 7b16aae..7dcb120 100644
+--- a/resources/js/Pages/Centre/Dashboard.jsx
++++ b/resources/js/Pages/Centre/Dashboard.jsx
+@@ -76,7 +76,7 @@ export default function Dashboard({ centres, centre, fees, cohorts }) {
+                     </div>
+                     {cohorts.length === 0 ? <Empty emoji="🗓️">No cohorts yet.</Empty> : (
+                         <ul className="divide-y">{cohorts.map((c) => (
+-                            <li key={c.id} className="flex items-center justify-between py-2"><span className="font-semibold">{c.name}</span><span className="flex items-center gap-2 text-sm text-slate-500">{c.teachers_count} teachers <CohortStatus status={c.status} /></span></li>
++                            <li key={c.id} className="flex items-center justify-between py-2"><span className="font-semibold">{c.name}</span><span className="flex items-center gap-2 text-sm text-slate-500">{c.students_count}{c.capacity ? `/${c.capacity}` : ''} students · {c.teachers_count} teachers <CohortStatus status={c.status} /></span></li>
+                         ))}</ul>
+                     )}
+                 </section>
+diff --git a/resources/js/Pages/Manage/Cohorts.jsx b/resources/js/Pages/Manage/Cohorts.jsx
+index ca382c8..6cf3ab9 100644
+--- a/resources/js/Pages/Manage/Cohorts.jsx
++++ b/resources/js/Pages/Manage/Cohorts.jsx
+@@ -93,7 +93,7 @@ export default function Cohorts({ cohorts, centres, teachers, tiers, filterCentr
+                                 </div>
+                                 <div className="mt-3 text-sm text-slate-600">
+                                     <div>👩‍🏫 {c.teachers.length ? c.teachers.map((t) => t.name + (t.role === 'lead' ? ' (lead)' : '')).join(', ') : 'No teachers yet'}</div>
+-                                    <div>👥 Capacity: {c.capacity ?? 'not set'}</div>
++                                    <div>👥 Students: {c.students_count ?? 0}{c.capacity ? ` of ${c.capacity}` : ''}</div>
+                                     {c.notes && <div className="mt-1 italic">{c.notes}</div>}
+                                 </div>
+                                 <div className="mt-4 flex gap-2">
+diff --git a/resources/js/Pages/Manage/Students.jsx b/resources/js/Pages/Manage/Students.jsx
+new file mode 100644
+index 0000000..00fb082
+--- /dev/null
++++ b/resources/js/Pages/Manage/Students.jsx
+@@ -0,0 +1,77 @@
++import { useState } from 'react';
++import { router } from '@inertiajs/react';
++import StaffLayout from '../../Layouts/StaffLayout';
++import { day, FilterSelect } from '../../Components/staff';
++import { Empty } from '../../Components/ui';
++
++const GENDER = { male: 'Boy', female: 'Girl' };
++
++export default function Students({ students, centres, cohorts, tiers, filters, unassigned }) {
++    const [q, setQ] = useState(filters.q ?? '');
++    const apply = (patch) => router.get(route('manage.students.index'), { ...filters, q, ...patch }, { preserveState: true, preserveScroll: true, replace: true });
++    const cohortOptions = cohorts.filter((c) => !filters.centre || String(c.centre_id) === String(filters.centre));
++
++    const assign = (student, cohortId) => router.post(route('manage.students.assign', student.id), { cohort_id: cohortId || null }, { preserveScroll: true });
++
++    return (
++        <StaffLayout title="Students">
++            <div className="flex flex-wrap items-end justify-between gap-4">
++                <div>
++                    <p className="text-slate-600">Children registered to your centre{centres.length > 1 ? 's' : ''} by their parents. Place each child in a cohort for their age group.</p>
++                </div>
++                {unassigned > 0 && (
++                    <button onClick={() => apply({ cohort: 'none' })} className="chip bg-amber-100 px-4 py-2 text-amber-800">⏳ {unassigned} waiting for a cohort</button>
++                )}
++            </div>
++
++            <div className="card mt-6 flex flex-wrap items-center gap-3 py-4">
++                {centres.length > 1 && <FilterSelect value={filters.centre} options={centres} onChange={(v) => apply({ centre: v, cohort: null })} />}
++                <select className="input w-auto py-2" value={filters.cohort ?? ''} onChange={(e) => apply({ cohort: e.target.value || null })}>
++                    <option value="">All cohorts</option>
++                    <option value="none">Not in a cohort yet</option>
++                    {cohortOptions.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
++                </select>
++                <form onSubmit={(e) => { e.preventDefault(); apply({}); }} className="flex flex-1 gap-2">
++                    <input className="input py-2" placeholder="Search child, parent or email" value={q} onChange={(e) => setQ(e.target.value)} />
++                    <button className="btn-ghost btn-sm">Search</button>
++                </form>
++            </div>
++
++            <div className="card mt-4 overflow-x-auto p-0">
++                {students.length === 0 ? <div className="p-6"><Empty emoji="🎒">No students match these filters.</Empty></div> : (
++                    <table className="w-full text-left text-sm">
++                        <thead className="bg-slate-50 text-xs uppercase text-slate-500">
++                            <tr><th className="px-4 py-3">Child</th><th className="px-4 py-3">Age group</th><th className="px-4 py-3">Parent</th>{centres.length > 1 && <th className="px-4 py-3">Centre</th>}<th className="px-4 py-3">Cohort</th><th className="px-4 py-3">Registered</th></tr>
++                        </thead>
++                        <tbody>
++                            {students.map((s) => {
++                                const options = cohorts.filter((c) => c.centre_id === s.centre?.id && c.age_group === s.age_group);
++                                return (
++                                    <tr key={s.id} className="border-t border-slate-100">
++                                        <td className="px-4 py-3">
++                                            <div className="flex items-center gap-3"><span className="text-2xl">{s.avatar}</span>
++                                                <div><div className="font-bold">{s.name}</div><div className="text-xs text-slate-500">{s.age !== null ? `${s.age} yrs` : '—'}{s.gender ? ` · ${GENDER[s.gender]}` : ''}{s.dob ? ` · born ${day(s.dob)}` : ''}</div></div>
++                                            </div>
++                                        </td>
++                                        <td className="px-4 py-3">{tiers[s.age_group]?.name ?? '—'}</td>
++                                        <td className="px-4 py-3"><div className="font-bold">{s.parent?.name}</div><div className="text-xs text-slate-500">{s.parent?.email}{s.parent?.phone ? ` · ${s.parent.phone}` : ''}</div></td>
++                                        {centres.length > 1 && <td className="px-4 py-3">{s.centre?.code}</td>}
++                                        <td className="px-4 py-3">
++                                            <select className={`input w-64 py-1.5 text-sm ${s.cohort ? '' : 'border-amber-300 bg-amber-50'}`} value={s.cohort?.id ?? ''} onChange={(e) => assign(s, e.target.value)} aria-label={`Cohort for ${s.name}`}>
++                                                <option value="">— Not in a cohort —</option>
++                                                {s.cohort && !options.some((c) => c.id === s.cohort.id) && <option value={s.cohort.id}>{s.cohort.name}</option>}
++                                                {options.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.students_count}{c.capacity ? `/${c.capacity}` : ''})</option>)}
++                                            </select>
++                                            {options.length === 0 && !s.cohort && <div className="mt-1 text-xs text-slate-500">No open cohort for this age group, so create one under Cohorts.</div>}
++                                        </td>
++                                        <td className="px-4 py-3 text-slate-500">{day(s.created_at)}</td>
++                                    </tr>
++                                );
++                            })}
++                        </tbody>
++                    </table>
++                )}
++            </div>
++        </StaffLayout>
++    );
++}
+diff --git a/resources/js/Pages/Parent/ChildDetail.jsx b/resources/js/Pages/Parent/ChildDetail.jsx
+index 16a0bcd..cd028e3 100644
+--- a/resources/js/Pages/Parent/ChildDetail.jsx
++++ b/resources/js/Pages/Parent/ChildDetail.jsx
+@@ -1,9 +1,13 @@
++import { useState } from 'react';
+ import { Link, router, useForm } from '@inertiajs/react';
++import ChildProfileFields from '../../Components/ChildProfileFields';
+ import ParentLayout from '../../Layouts/ParentLayout';
+-import { bp, date, Empty, Pop, rm, Stat, StatusChip } from '../../Components/ui';
++import { bp, date, Empty, Modal, Pop, rm, Stat, StatusChip } from '../../Components/ui';
+ 
+-export default function ChildDetail({ child, modules, chores, transactions, locks, redemptions }) {
++export default function ChildDetail({ child, modules, chores, transactions, locks, redemptions, centres = [] }) {
+     const chore = useForm({ title: '', bonus_points: 10 });
++    const [editing, setEditing] = useState(false);
++    const profile = useForm({ name: child.name, dob: child.dob ?? '', gender: child.gender ?? '', centre_id: child.centre?.id ?? '' });
+     return (
+         <ParentLayout title={child.name}>
+             <Link href={route('parent.dashboard')} className="font-bold text-sky-600">← Family HQ</Link>
+@@ -12,8 +16,10 @@ export default function ChildDetail({ child, modules, chores, transactions, lock
+                 <div className="flex-1">
+                     <h1 className="text-4xl font-extrabold">{child.name}</h1>
+                     <div className="font-bold text-slate-500">Age {child.age} · Level {child.level} · Code <span className="font-mono">{child.access_code}</span></div>
++                    <div className="text-sm text-slate-500">🏫 {child.centre?.name ?? 'No centre yet'} · {child.cohort ? `🗓️ ${child.cohort.name}` : '⏳ The centre will place your child in a class'}</div>
+                 </div>
+                 <button className="btn-coin btn-sm" onClick={() => router.post(route('parent.children.play', child.id))}>▶ Play as {child.name}</button>
++                <button className="btn-ghost btn-sm" onClick={() => setEditing(true)}>Edit profile</button>
+                 <button className="btn-ghost btn-sm" onClick={() => router.post(route('parent.children.code', child.id))}>New code</button>
+             </div>
+ 
+@@ -98,6 +104,14 @@ export default function ChildDetail({ child, modules, chores, transactions, lock
+                 </table>
+             </section>
+ 
++            <Modal open={editing} onClose={() => setEditing(false)} title={`Edit ${child.name}'s profile`}>
++                <form onSubmit={(e) => { e.preventDefault(); profile.put(route('parent.children.update', child.id), { preserveScroll: true, onSuccess: () => setEditing(false) }); }}>
++                    <ChildProfileFields form={profile} centres={centres} />
++                    <p className="mt-3 text-xs text-slate-500">Changing centre removes your child from their current class; the new centre will place them.</p>
++                    <button className="btn-primary mt-5 w-full" disabled={profile.processing}>Save profile</button>
++                </form>
++            </Modal>
++
+             <button className="mt-8 text-sm font-bold text-rose-500" onClick={() => { if (window.confirm(`Remove ${child.name}'s profile and all their points?`)) router.delete(route('parent.children.destroy', child.id)); }}>Remove this child</button>
+         </ParentLayout>
+     );
+diff --git a/resources/js/Pages/Parent/Dashboard.jsx b/resources/js/Pages/Parent/Dashboard.jsx
+index c8e0690..21d09e6 100644
+--- a/resources/js/Pages/Parent/Dashboard.jsx
++++ b/resources/js/Pages/Parent/Dashboard.jsx
+@@ -3,28 +3,30 @@ import { Link, router, useForm } from '@inertiajs/react';
+ import { motion } from 'framer-motion';
+ import ParentLayout from '../../Layouts/ParentLayout';
+ import { ago, bp, date, Empty, Modal, Pop, rm, Stat, StatusChip } from '../../Components/ui';
++import ChildProfileFields from '../../Components/ChildProfileFields';
+ 
+ const freeAvatars = ['🐷', '🐱', '🐶'];
+ 
+-function AddChild({ open, onClose }) {
+-    const form = useForm({ name: '', age: 8, avatar: '🐷' });
++function AddChild({ open, onClose, centres, defaultCentre }) {
++    const form = useForm({ name: '', dob: '', gender: '', avatar: '🐷', centre_id: defaultCentre ?? (centres.length === 1 ? centres[0].id : ''), consent: false });
+     return (
+         <Modal open={open} onClose={onClose} title="Add a child 🎉">
+             <form onSubmit={(e) => { e.preventDefault(); form.post(route('parent.children.store'), { onSuccess: () => { form.reset(); onClose(); } }); }}>
+-                <label className="label">First name or nickname</label>
+-                <input className="input" value={form.data.name} onChange={(e) => form.setData('name', e.target.value)} />
+-                {form.errors.name && <p className="mt-1 text-sm font-bold text-rose-500">{form.errors.name}</p>}
+-                <label className="label mt-4">Age</label>
+-                <input type="number" min="5" max="13" className="input" value={form.data.age} onChange={(e) => form.setData('age', e.target.value)} />
++                <ChildProfileFields form={form} centres={centres} />
+                 <label className="label mt-4">Pick an avatar</label>
+                 <div className="flex gap-3">
+                     {freeAvatars.map((a) => (
+                         <button type="button" key={a} onClick={() => form.setData('avatar', a)}
+-                            className={`grid h-16 w-16 place-items-center rounded-2xl text-4xl ${form.data.avatar === a ? 'bg-amber-200 ring-4 ring-amber-400' : 'bg-slate-100'}`}>{a}</button>
++                            className={`grid h-14 w-14 place-items-center rounded-2xl text-3xl ${form.data.avatar === a ? 'bg-amber-200 ring-4 ring-amber-400' : 'bg-slate-100'}`}>{a}</button>
+                     ))}
+                 </div>
+-                <p className="mt-2 text-sm text-slate-500">More avatars can be bought with Bonus Points inside the app.</p>
+-                <button className="btn-primary mt-6 w-full" disabled={form.processing}>Add child</button>
++                <label className="mt-4 flex items-start gap-3 text-sm text-slate-600">
++                    <input type="checkbox" className="mt-1 h-5 w-5 accent-emerald-500" checked={form.data.consent} onChange={(e) => form.setData('consent', e.target.checked)} />
++                    <span>I am this child's parent or guardian, and I agree to Money Smart Kids and the centre keeping their name, date of birth and learning progress.</span>
++                </label>
++                {form.errors.consent && <p className="mt-1 text-sm font-bold text-rose-500">{form.errors.consent}</p>}
++                <p className="mt-2 text-xs text-slate-500">We'll place your child in this month's class for their age group at the centre. If it's full, the centre will place them.</p>
++                <button className="btn-primary mt-5 w-full" disabled={form.processing}>Add child</button>
+             </form>
+         </Modal>
+     );
+@@ -60,7 +62,7 @@ function Approve({ r, onClose }) {
+     );
+ }
+ 
+-export default function Dashboard({ subscription, children, missions, chores, redemptions, activity }) {
++export default function Dashboard({ subscription, children, missions, chores, redemptions, activity, centres = [], defaultCentre = null }) {
+     const [adding, setAdding] = useState(false);
+     const [approving, setApproving] = useState(null);
+     const totalPoints = children.reduce((s, c) => s + c.total_points, 0);
+@@ -102,10 +104,10 @@ export default function Dashboard({ subscription, children, missions, chores, re
+ 
+             <section className="mt-8">
+                 <div className="mb-3 flex items-center justify-between">
+-                    <h2 className="text-2xl font-extrabold">Your children ({children.length}{subscription ? `/${subscription.max_children}` : ''}) 👨‍👩‍👧</h2>
+-                    <button onClick={() => setAdding(true)} className="btn-primary btn-sm" disabled={!active}>+ Add child</button>
++                    <h2 className="text-2xl font-extrabold">Your children ({children.length}) 👨‍👩‍👧</h2>
++                    <button onClick={() => setAdding(true)} className="btn-primary btn-sm">+ Add child</button>
+                 </div>
+-                {children.length === 0 ? <Empty emoji="🐣">{active ? 'Add your first child to start the adventure.' : 'Choose a plan first, then add your children.'}</Empty> : (
++                {children.length === 0 ? <Empty emoji="🐣">Add your first child to start the adventure. Learning opens once you choose a plan.</Empty> : (
+                     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                         {children.map((c, i) => (
+                             <Pop key={c.id} delay={i * 0.05} className="card">
+@@ -114,6 +116,7 @@ export default function Dashboard({ subscription, children, missions, chores, re
+                                     <div className="flex-1">
+                                         <div className="font-display text-2xl font-extrabold">{c.name}</div>
+                                         <div className="text-sm font-bold text-slate-500">Age {c.age} · Level {c.level} · {c.xp} XP</div>
++                                        <div className="text-xs text-slate-500">🏫 {c.centre?.name ?? 'No centre yet'} · {c.cohort ? `🗓️ ${c.cohort.name}` : '⏳ Waiting for a class'}</div>
+                                     </div>
+                                 </div>
+                                 <div className="mt-3 flex flex-wrap gap-2">
+@@ -198,7 +201,7 @@ export default function Dashboard({ subscription, children, missions, chores, re
+                 )}
+             </section>
+ 
+-            <AddChild open={adding} onClose={() => setAdding(false)} />
++            <AddChild open={adding} onClose={() => setAdding(false)} centres={centres} defaultCentre={defaultCentre} />
+             <Approve r={approving} onClose={() => setApproving(null)} />
+         </ParentLayout>
+     );
+diff --git a/resources/js/Pages/Teacher/Dashboard.jsx b/resources/js/Pages/Teacher/Dashboard.jsx
+index 1bc7dff..ddb8e77 100644
+--- a/resources/js/Pages/Teacher/Dashboard.jsx
++++ b/resources/js/Pages/Teacher/Dashboard.jsx
+@@ -17,9 +17,16 @@ export default function Dashboard({ centre, cohorts, modules }) {
+                     <h2 className="mb-3 text-xl font-extrabold">My cohorts</h2>
+                     {cohorts.length === 0 ? <Empty emoji="🗓️">You haven't been assigned to a cohort yet.</Empty> : (
+                         <ul className="divide-y">{cohorts.map((c) => (
+-                            <li key={c.id} className="flex items-center justify-between py-2">
+-                                <span className="font-semibold">{c.name} {c.role === 'lead' && <span className="chip ml-1 bg-amber-100 text-amber-800">Lead</span>}</span>
+-                                <CohortStatus status={c.status} />
++                            <li key={c.id} className="py-3">
++                                <div className="flex items-center justify-between">
++                                    <span className="font-semibold">{c.name} {c.role === 'lead' && <span className="chip ml-1 bg-amber-100 text-amber-800">Lead</span>}</span>
++                                    <span className="flex items-center gap-2 text-sm text-slate-500">{c.students.length} students <CohortStatus status={c.status} /></span>
++                                </div>
++                                {c.students.length > 0 && (
++                                    <ul className="mt-2 space-y-1 rounded-xl bg-slate-50 p-2 text-sm">{c.students.map((s) => (
++                                        <li key={s.id} className="flex justify-between gap-2"><span>{s.avatar} <b>{s.name}</b> · {s.age ?? '—'} yrs</span><span className="text-slate-500">{s.parent}{s.phone ? ` · ${s.phone}` : ''}</span></li>
++                                    ))}</ul>
++                                )}
+                             </li>
+                         ))}</ul>
+                     )}
+diff --git a/routes/web.php b/routes/web.php
+index d120274..5e34b38 100644
+--- a/routes/web.php
++++ b/routes/web.php
+@@ -6,6 +6,8 @@
+ use App\Http\Controllers\Admin\LicencePackageController;
+ use App\Http\Controllers\Centre\DashboardController as CentreDashboardController;
+ use App\Http\Controllers\Manage\CohortController;
++use App\Http\Controllers\Manage\StudentController;
++use App\Http\Controllers\VerificationController;
+ use App\Http\Controllers\Manage\TeacherController;
+ use App\Http\Controllers\Teacher\DashboardController as TeacherDashboardController;
+ use App\Http\Controllers\AuthController;
+@@ -34,7 +36,15 @@
+ Route::post('/payments/billplz/callback', [PaymentController::class, 'billplzCallback'])->name('payments.billplz.callback');
+ 
+ // ---- Parents -------------------------------------------------------------
+-Route::middleware(['auth', 'role:parent'])->prefix('parent')->name('parent.')->group(function () {
++// URS Module 2 (FR-003): parents verify their email or phone first
++Route::middleware(['auth', 'role:parent'])->prefix('verify')->name('verify.')->group(function () {
++    Route::get('/', [VerificationController::class, 'show'])->name('show');
++    Route::post('/send', [VerificationController::class, 'send'])->middleware('throttle:6,1')->name('send');
++    Route::post('/confirm', [VerificationController::class, 'confirm'])->middleware('throttle:10,1')->name('confirm');
++    Route::put('/phone', [VerificationController::class, 'updatePhone'])->name('phone');
++});
++
++Route::middleware(['auth', 'role:parent', 'contact.verified'])->prefix('parent')->name('parent.')->group(function () {
+     Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
+     Route::get('/billing', [DashboardController::class, 'billing'])->name('billing');
+     Route::post('/billing/checkout', [DashboardController::class, 'checkout'])->name('checkout');
+@@ -42,6 +52,7 @@
+ 
+     Route::post('/children', [ChildController::class, 'store'])->name('children.store');
+     Route::get('/children/{child}', [ChildController::class, 'show'])->name('children.show');
++    Route::put('/children/{child}', [ChildController::class, 'update'])->name('children.update');
+     Route::delete('/children/{child}', [ChildController::class, 'destroy'])->name('children.destroy');
+     Route::post('/children/{child}/code', [ChildController::class, 'newCode'])->name('children.code');
+     Route::post('/children/{child}/play', [ChildController::class, 'play'])->name('children.play');
+@@ -137,6 +148,8 @@
+     Route::post('/teachers/{teacher}/toggle', [TeacherController::class, 'toggle'])->name('teachers.toggle');
+     Route::post('/teachers/{teacher}/password', [TeacherController::class, 'resetPassword'])->name('teachers.password');
+     Route::put('/teachers/{teacher}/assignments', [TeacherController::class, 'assign'])->name('teachers.assign');
++    Route::get('/students', [StudentController::class, 'index'])->name('students.index');
++    Route::put('/students/{child}/cohort', [StudentController::class, 'assign'])->name('students.assign');
+     Route::get('/cohorts', [CohortController::class, 'index'])->name('cohorts.index');
+     Route::post('/cohorts', [CohortController::class, 'store'])->name('cohorts.store');
+     Route::put('/cohorts/{cohort}', [CohortController::class, 'update'])->name('cohorts.update');
+diff --git a/tests/Feature/RewardsFlowTest.php b/tests/Feature/RewardsFlowTest.php
+index c098c6d..14db47f 100644
+--- a/tests/Feature/RewardsFlowTest.php
++++ b/tests/Feature/RewardsFlowTest.php
+@@ -140,6 +140,7 @@ public function test_goal_lock_bonus_only_when_kept_to_the_end(): void
+     public function test_parent_cannot_touch_another_familys_child(): void
+     {
+         $other = User::create(['name' => 'O', 'email' => 'o@x.test', 'password' => 'password', 'role' => 'parent']);
++        $other->forceFill(['email_verified_at' => now()])->save();
+         $this->actingAs($other)->get(route('parent.children.show', $this->child))->assertNotFound();
+     }
+ 
+@@ -150,12 +151,15 @@ public function test_kid_login_requires_active_subscription(): void
+         $this->post(route('kid.login'), ['code' => 'AAA-111'])->assertSessionHasErrors('code');
+     }
+ 
+-    public function test_child_limit_follows_plan(): void
++    public function test_parent_can_add_children_without_a_plan_limit(): void
+     {
++        // URS: subscriptions are per child (Module 3), so adding profiles is no longer capped by the family plan.
++        $centre = \App\Models\Centre::create(['code' => 'MSK-0009', 'name' => 'C', 'status' => 'active', 'royalty_hq_percent' => 60]);
++        $this->parent->forceFill(['email_verified_at' => now()])->save();
+         $this->actingAs($this->parent);
+-        $this->post(route('parent.children.store'), ['name' => 'B', 'age' => 8, 'avatar' => '🐷']);
+-        $this->post(route('parent.children.store'), ['name' => 'C', 'age' => 8, 'avatar' => '🐷']);
+-        $this->post(route('parent.children.store'), ['name' => 'D', 'age' => 8, 'avatar' => '🐷'])->assertSessionHasErrors('name');
+-        $this->assertSame(3, $this->parent->children()->count());
++        foreach (['B', 'C', 'D'] as $name) {
++            $this->post(route('parent.children.store'), ['name' => $name, 'dob' => now()->subYears(8)->toDateString(), 'gender' => 'female', 'avatar' => '🐷', 'centre_id' => $centre->id, 'consent' => true])->assertSessionHasNoErrors();
++        }
++        $this->assertSame(4, $this->parent->children()->count());
+     }
+ }
+diff --git a/tests/Feature/StudentRegistrationTest.php b/tests/Feature/StudentRegistrationTest.php
+new file mode 100644
+index 0000000..b6b6840
+--- /dev/null
++++ b/tests/Feature/StudentRegistrationTest.php
+@@ -0,0 +1,169 @@
++<?php
++
++namespace Tests\Feature;
++
++use App\Models\Centre;
++use App\Models\Child;
++use App\Models\Cohort;
++use App\Models\User;
++use App\Models\VerificationCode;
++use Illuminate\Foundation\Testing\RefreshDatabase;
++use Illuminate\Support\Facades\Mail;
++use Tests\TestCase;
++
++/** URS Module 2: Student Registration (FR-003, FR-004). */
++class StudentRegistrationTest extends TestCase
++{
++    use RefreshDatabase;
++
++    private Centre $centre;
++
++    private User $owner;
++
++    protected function setUp(): void
++    {
++        parent::setUp();
++        Mail::fake();
++        $this->owner = User::create(['name' => 'Owner', 'email' => 'owner@x.test', 'password' => 'password', 'role' => User::LICENSEE]);
++        $this->centre = Centre::create(['code' => 'MSK-0001', 'name' => 'Cerdik', 'status' => 'active', 'owner_id' => $this->owner->id, 'royalty_hq_percent' => 60]);
++    }
++
++    private function verifiedParent(): User
++    {
++        $p = User::create(['name' => 'Parent', 'email' => 'p@x.test', 'phone' => '0123456789', 'password' => 'password', 'role' => User::PARENT]);
++        $p->forceFill(['email_verified_at' => now()])->save();
++
++        return $p;
++    }
++
++    private function childData(array $over = []): array
++    {
++        return [...['name' => 'Aina', 'dob' => now()->subYears(9)->toDateString(), 'gender' => 'female', 'avatar' => '🐷', 'centre_id' => $this->centre->id, 'consent' => true], ...$over];
++    }
++
++    public function test_parent_registers_with_centre_and_consent_then_must_verify(): void
++    {
++        $this->post('/register', [
++            'name' => 'Siti', 'email' => 'Siti@Mail.test', 'phone' => '012-345 6789', 'centre_id' => $this->centre->id,
++            'password' => 'secret123', 'password_confirmation' => 'secret123', 'consent' => true,
++        ])->assertRedirect(route('verify.show'));
++
++        $user = User::where('email', 'siti@mail.test')->firstOrFail();
++        $this->assertSame($this->centre->id, $user->centre_id);
++        $this->assertNotNull($user->consented_at);
++        $this->assertSame('2026-12', $user->consent_version);
++        $this->get(route('parent.dashboard'))->assertRedirect(route('verify.show'));
++    }
++
++    public function test_registration_needs_an_open_centre_and_malaysian_phone(): void
++    {
++        $closed = Centre::create(['code' => 'MSK-0002', 'name' => 'Closed', 'status' => 'suspended', 'royalty_hq_percent' => 60]);
++        $this->post('/register', [
++            'name' => 'A', 'email' => 'a@mail.test', 'phone' => '123', 'centre_id' => $closed->id,
++            'password' => 'secret123', 'password_confirmation' => 'secret123', 'consent' => true,
++        ])->assertSessionHasErrors(['phone', 'centre_id']);
++        $this->assertGuest();
++    }
++
++    public function test_email_code_verifies_and_wrong_codes_are_limited(): void
++    {
++        $p = User::create(['name' => 'P', 'email' => 'p@x.test', 'password' => 'password', 'role' => User::PARENT]);
++        $this->actingAs($p)->post(route('verify.send'), ['channel' => 'email'])->assertSessionHasNoErrors();
++        Mail::assertSent(\App\Mail\VerificationCodeMail::class, function ($mail) use (&$code) {
++            $code = $mail->code;
++
++            return $mail->hasTo('p@x.test');
++        });
++
++        $wrong = $code === '111111' ? '222222' : '111111';
++        $this->post(route('verify.confirm'), ['channel' => 'email', 'code' => $wrong])->assertSessionHasErrors('code');
++        $this->assertSame(1, VerificationCode::first()->attempts);
++
++        $this->post(route('verify.confirm'), ['channel' => 'email', 'code' => $code])->assertRedirect(route('parent.dashboard'));
++        $this->assertNotNull($p->fresh()->email_verified_at);
++        $this->get(route('parent.dashboard'))->assertOk();
++    }
++
++    public function test_expired_code_is_refused_and_resend_is_throttled(): void
++    {
++        $p = User::create(['name' => 'P', 'email' => 'p@x.test', 'password' => 'password', 'role' => User::PARENT]);
++        $this->actingAs($p)->post(route('verify.send'), ['channel' => 'email']);
++        $this->post(route('verify.send'), ['channel' => 'email'])->assertSessionHasErrors('code');   // within 60 seconds
++        $this->travel(11)->minutes();
++        $this->post(route('verify.confirm'), ['channel' => 'email', 'code' => '123456'])->assertSessionHasErrors('code');
++        $this->assertNull($p->fresh()->email_verified_at);
++    }
++
++    public function test_phone_code_goes_to_normalised_number(): void
++    {
++        $p = User::create(['name' => 'P', 'email' => 'p@x.test', 'phone' => '012-345 6789', 'password' => 'password', 'role' => User::PARENT]);
++        $this->actingAs($p)->post(route('verify.send'), ['channel' => 'phone'])->assertSessionHasNoErrors();
++        $this->assertSame('60123456789', VerificationCode::first()->destination);
++    }
++
++    public function test_child_profile_sets_age_group_and_joins_open_cohort(): void
++    {
++        $cohort = $this->centre->cohorts()->create(['name' => 'Smart', 'intake_month' => now()->startOfMonth(), 'age_group' => 'smart', 'status' => 'active', 'capacity' => 1]);
++        $p = $this->verifiedParent();
++        $this->actingAs($p)->post(route('parent.children.store'), $this->childData())->assertSessionHasNoErrors();
++
++        $aina = Child::firstOrFail();
++        $this->assertSame('smart', $aina->age_group);
++        $this->assertSame(9, $aina->age);
++        $this->assertSame($cohort->id, $aina->cohort_id);
++        $this->assertNotNull($aina->consented_at);
++
++        // Cohort is now full: the next child waits for the centre to place them.
++        $this->post(route('parent.children.store'), $this->childData(['name' => 'Adam']))->assertSessionHasNoErrors();
++        $this->assertNull(Child::where('name', 'Adam')->first()->cohort_id);
++    }
++
++    public function test_child_must_be_5_to_13_and_have_consent(): void
++    {
++        $p = $this->verifiedParent();
++        $this->actingAs($p)->post(route('parent.children.store'), $this->childData(['dob' => now()->subYears(4)->toDateString()]))->assertSessionHasErrors('dob');
++        $this->post(route('parent.children.store'), $this->childData(['dob' => now()->subYears(15)->toDateString()]))->assertSessionHasErrors('dob');
++        $this->post(route('parent.children.store'), $this->childData(['consent' => false]))->assertSessionHasErrors('consent');
++        $this->assertSame(0, Child::count());
++    }
++
++    public function test_age_follows_date_of_birth(): void
++    {
++        $p = $this->verifiedParent();
++        $child = $p->children()->create(['name' => 'K', 'dob' => now()->subYears(7)->addDays(3)->toDateString(), 'age' => 6, 'access_code' => 'AAA-111']);
++        $this->assertSame(6, $child->age);
++        $this->travel(4)->days();
++        $this->assertSame(7, $child->fresh()->age);
++    }
++
++    public function test_licensee_sees_and_places_only_own_students(): void
++    {
++        $other = Centre::create(['code' => 'MSK-0002', 'name' => 'Other', 'status' => 'active', 'royalty_hq_percent' => 60]);
++        $mineCohort = $this->centre->cohorts()->create(['name' => 'Mine', 'intake_month' => now()->addMonth()->startOfMonth(), 'age_group' => 'smart']);
++        $otherCohort = $other->cohorts()->create(['name' => 'Theirs', 'intake_month' => now()->startOfMonth(), 'age_group' => 'smart']);
++        $p = $this->verifiedParent();
++        $mine = $p->children()->create(['name' => 'Mine', 'age' => 9, 'centre_id' => $this->centre->id, 'access_code' => 'AAA-111']);
++        $theirs = $p->children()->create(['name' => 'Theirs', 'age' => 9, 'centre_id' => $other->id, 'access_code' => 'BBB-222']);
++
++        $this->actingAs($this->owner)->get(route('manage.students.index'))
++            ->assertInertia(fn ($page) => $page->component('Manage/Students')->has('students', 1)->where('students.0.name', 'Mine'));
++        $this->put(route('manage.students.assign', $mine), ['cohort_id' => $mineCohort->id])->assertSessionHasNoErrors();
++        $this->assertSame($mineCohort->id, $mine->fresh()->cohort_id);
++        $this->put(route('manage.students.assign', $mine), ['cohort_id' => $otherCohort->id])->assertSessionHasErrors('cohort_id');
++        $this->put(route('manage.students.assign', $theirs), ['cohort_id' => $otherCohort->id])->assertNotFound();
++    }
++
++    public function test_moving_centre_clears_cohort(): void
++    {
++        $other = Centre::create(['code' => 'MSK-0002', 'name' => 'Other', 'status' => 'active', 'royalty_hq_percent' => 60]);
++        $cohort = $this->centre->cohorts()->create(['name' => 'C', 'intake_month' => now()->startOfMonth(), 'age_group' => 'smart', 'status' => 'active']);
++        $p = $this->verifiedParent();
++        $this->actingAs($p)->post(route('parent.children.store'), $this->childData());
++        $child = Child::firstOrFail();
++        $this->assertSame($cohort->id, $child->cohort_id);
++
++        $this->put(route('parent.children.update', $child), $this->childData(['centre_id' => $other->id]))->assertSessionHasNoErrors();
++        $this->assertSame($other->id, $child->fresh()->centre_id);
++        $this->assertNull($child->fresh()->cohort_id);
++    }
++}
+-- 
+2.43.0
+
