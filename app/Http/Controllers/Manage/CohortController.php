@@ -36,7 +36,7 @@ class CohortController extends Controller
         return Inertia::render('Manage/Cohorts', [
             'cohorts' => $cohorts->map(fn (Cohort $c) => [
                 'id' => $c->id, 'name' => $c->name, 'status' => $c->status, 'age_group' => $c->age_group, 'capacity' => $c->capacity, 'notes' => $c->notes, 'students_count' => $c->students_count,
-                'intake_month' => $c->intake_month->format('Y-m'),
+                'intake_month' => $c->intake_month->format('Y-m'), 'starts_on' => $c->starts_on?->toDateString(), 'journey_open' => $c->journey_open,
                 'centre' => $c->centre->only(['id', 'code', 'name']),
                 'teachers' => $c->teachers->map(fn ($t) => ['id' => $t->id, 'name' => $t->name, 'role' => $t->pivot->role]),
             ]),
@@ -63,6 +63,7 @@ class CohortController extends Controller
             'capacity' => $data['capacity'] ?? null,
             'status' => $data['status'],
             'notes' => $data['notes'] ?? null,
+            'starts_on' => $data['starts_on'] ?? null,
         ]);
         $this->syncTeachers($cohort, $data);
         AuditLog::record('cohort.created', $cohort, ['centre' => $centre->code, 'name' => $cohort->name]);
@@ -82,7 +83,7 @@ class CohortController extends Controller
         $cohort->fill([
             'name' => ($data['name'] ?? null) ?: Cohort::defaultName($cohort->centre, $month->toDateString(), $data['age_group']),
             'intake_month' => $month, 'age_group' => $data['age_group'], 'capacity' => $data['capacity'] ?? null,
-            'status' => $data['status'], 'notes' => $data['notes'] ?? null,
+            'status' => $data['status'], 'notes' => $data['notes'] ?? null, 'starts_on' => $data['starts_on'] ?? null,
         ]);
         $changes = collect($cohort->getDirty())->except('updated_at')->all();
         $cohort->save();
@@ -107,6 +108,7 @@ class CohortController extends Controller
             'centre_id' => $cohort ? 'nullable' : ['required', 'integer', Rule::exists('centres', 'id')],
             'name' => 'nullable|string|max:120',
             'intake_month' => 'required|date_format:Y-m',
+            'starts_on' => 'nullable|date|after_or_equal:'.$request->input('intake_month', '2000-01').'-01|before:'.Carbon::parse(($request->input('intake_month') ?: '2000-01').'-01')->addMonth()->toDateString(),
             'age_group' => ['required', Rule::in(array_keys(LearningModule::TIERS))],
             'capacity' => 'nullable|integer|min:1|max:500',
             'status' => ['required', Rule::in(Cohort::STATUSES)],

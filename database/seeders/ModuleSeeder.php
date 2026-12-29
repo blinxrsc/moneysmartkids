@@ -13,11 +13,24 @@ class ModuleSeeder extends Seeder
             $lessons = $data['lessons'];
             $quiz = $data['quiz'];
             unset($data['lessons'], $data['quiz']);
+            // Demo journey: three modules per age group take months 1–3 (URS FR-009).
+            $data['sequence'] = (($data['number'] - 1) % 3) + 1;
+            $data['week_notes'] = [
+                1 => 'Class at the centre: hands-on activity introducing "'.$data['title'].'".',
+                2 => 'Story with Mubin in the app, then the home mission.',
+                3 => 'Live online class: discuss the story and try a warm-up quiz.',
+                4 => 'Money Lab game and the end-of-module quiz.',
+            ];
             $module = LearningModule::updateOrCreate(['number' => $data['number']], $data);
             $module->lessons()->delete();
             foreach ($lessons as $i => [$title, $body]) {
-                $module->lessons()->create(['title' => $title, 'type' => 'story', 'body' => $body, 'sort' => $i]);
+                $module->lessons()->create(['title' => $title, 'type' => 'story', 'body' => $body, 'sort' => $i, 'week' => 2, 'audience' => 'kid']);
             }
+            $objectives = implode(' ', array_map(fn ($o) => '• '.$o, $data['objectives']));
+            $module->lessons()->create(['week' => 1, 'audience' => 'teacher', 'type' => 'story', 'sort' => 100, 'title' => 'Week 1 class plan (sample)',
+                'body' => "Objectives: {$objectives}\nWarm-up 15 min · hands-on activity 45 min · worksheet 20 min · share-back 10 min. Replace this with the real teacher guide PDF."]);
+            $module->lessons()->create(['week' => 2, 'audience' => 'parent', 'type' => 'story', 'sort' => 101, 'title' => 'Tip for parents',
+                'body' => "This month your child is learning \"{$data['title']}\". Ask them to tell you the story, then help with the home mission: {$data['mission']}"]);
             $module->questions()->delete();
             foreach ($quiz as $i => [$q, $options, $correct, $why]) {
                 $module->questions()->create(['question' => $q, 'options' => $options, 'correct_index' => $correct, 'explanation' => $why, 'sort' => $i]);

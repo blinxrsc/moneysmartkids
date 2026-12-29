@@ -31,14 +31,36 @@ export default function ChildDetail({ child, modules, chores, transactions, lock
             </div>
 
             <section className="card mt-6">
-                <h2 className="mb-4 text-2xl font-extrabold">📚 Modules</h2>
+                <h2 className="mb-1 text-2xl font-extrabold">📚 Learning journey</h2>
+                <p className="mb-4 text-sm text-slate-500">One module a month. Week 1 is the class at the centre, week 2 the story and home mission, week 3 the live online class, week 4 the game and quiz.</p>
+                {(() => {
+                    const now = modules.find((m) => m.journey?.status === 'current');
+                    if (!now) return null;
+                    const w = now.journey.weeks.find((x) => x.week === now.journey.current_week);
+                    return (
+                        <div className="mb-4 rounded-2xl bg-amber-50 p-4">
+                            <div className="label">This month</div>
+                            <div className="font-display text-xl font-extrabold">{now.emoji} {now.title}{w ? ` · Week ${w.week}: ${w.emoji} ${w.title}` : ''}</div>
+                            {w && now.week_notes?.[w.week] && <p className="mt-1 text-slate-700">{now.week_notes[w.week]}</p>}
+                            {now.parent_notes?.map((n) => (
+                                <div key={n.id} className="mt-2 rounded-xl bg-white p-3 text-sm">
+                                    <b>👪 {n.title}</b>
+                                    {n.body && <p className="mt-1 whitespace-pre-line text-slate-600">{n.body}</p>}
+                                    {n.media && <a className="font-bold text-sky-600" href={n.media} target="_blank" rel="noreferrer">Open ↗</a>}
+                                </div>
+                            ))}
+                        </div>
+                    );
+                })()}
                 <div className="grid gap-3 md:grid-cols-3">
                     {modules.map((m) => {
                         const p = m.progress;
+                        const j = m.journey;
                         const steps = p ? [p.lesson, p.game, p.quiz_score !== null] : [false, false, false];
                         return (
-                            <div key={m.id} className={`rounded-2xl p-4 ${p?.completed ? 'bg-emerald-50' : 'bg-slate-50'}`}>
-                                <div className="font-bold">{m.emoji} {m.number}. {m.title}</div>
+                            <div key={m.id} className={`rounded-2xl p-4 ${p?.completed ? 'bg-emerald-50' : j?.status === 'current' ? 'bg-amber-50' : 'bg-slate-50'}`}>
+                                <div className="font-bold">{m.emoji} {j ? `Month ${j.sequence}` : 'Extra'} · {m.title}</div>
+                                {j && <div className="text-xs text-slate-500">{j.status === 'upcoming' ? `Opens ${date(j.starts_on)}` : j.status === 'held' ? 'On hold by HQ' : `${date(j.starts_on)} – ${date(j.ends_on)}`}</div>}
                                 <div className="mt-2 flex gap-1">
                                     {['Story', 'Game', 'Quiz'].map((s, i) => <span key={s} className={`chip ${steps[i] ? 'bg-emerald-200 text-emerald-800' : 'bg-white text-slate-400'}`}>{steps[i] ? '✓' : '○'} {s}</span>)}
                                 </div>

@@ -97,17 +97,25 @@ class ChildController extends Controller
         return back()->with('success', "{$child->name}'s profile saved.");
     }
 
-    public function show(Request $request, Child $child)
+    public function show(Request $request, Child $child, \App\Services\JourneyService $journey)
     {
         $this->own($request, $child);
         $progress = $child->progress()->get()->keyBy('learning_module_id');
+        $path = collect($journey->forChild($child->loadMissing('cohort')))->filter(fn ($e) => $e['module']);
+        $entries = $path->keyBy(fn ($e) => $e['module']->id);
+        $parentNotes = \App\Models\Lesson::whereIn('learning_module_id', $entries->keys())->where('audience', 'parent')->orderBy('week')->orderBy('sort')->get()->groupBy('learning_module_id');
 
         return Inertia::render('Parent/ChildDetail', [
             'child' => $child->summary(),
             'centres' => \App\Models\Centre::openForRegistration()->orderBy('name')->get(['id', 'name', 'city', 'state']),
-            'modules' => LearningModule::where('is_published', true)->orderBy('number')->get()->map(fn ($m) => [
+            // The child's own journey, plus any other module they've started or finished.
+            'modules' => LearningModule::where('is_published', true)->where(fn ($q) => $q->whereIn('id', $entries->keys())->orWhereIn('id', $progress->keys()))
+                ->get()->sortBy(fn ($m) => $entries->has($m->id) ? $m->sequence : 100 + $m->number)->values()->map(fn ($m) => [
                 'id' => $m->id, 'number' => $m->number, 'title' => $m->title, 'emoji' => $m->emoji, 'bonus_points' => $m->bonus_points,
-                'tier' => $m->tier, 'mission' => $m->mission,
+                'tier' => $m->tier, 'mission' => $m->mission, 'week_notes' => $m->week_notes,
+                'journey' => ($e = $entries->get($m->id)) ? ['sequence' => $e['sequence'], 'starts_on' => $e['starts_on'], 'ends_on' => $e['ends_on'], 'status' => $e['status'], 'current_week' => $e['current_week'],
+                    'weeks' => array_values(array_map(fn ($w) => collect($w)->only(['week', 'title', 'mode', 'emoji', 'starts_on', 'open'])->all(), $e['weeks']))] : null,
+                'parent_notes' => ($e && collect($e['weeks'])->contains('open', true)) ? ($parentNotes[$m->id] ?? collect())->filter(fn ($l) => $e['weeks'][$l->week]['open'])->values()->map->only(['id', 'week', 'title', 'type', 'body', 'media']) : [],
                 'progress' => ($p = $progress->get($m->id)) ? [
                     'lesson' => (bool) $p->lesson_done_at, 'game' => (bool) $p->game_done_at, 'game_score' => $p->game_score,
                     'quiz_score' => $p->quiz_score, 'completed' => (bool) $p->completed_at, 'mission_status' => $p->mission_status,

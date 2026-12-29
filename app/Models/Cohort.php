@@ -10,7 +10,7 @@ class Cohort extends Model
 {
     protected $guarded = [];
 
-    protected $casts = ['intake_month' => 'date'];
+    protected $casts = ['intake_month' => 'date', 'starts_on' => 'date', 'journey_open' => 'boolean'];
 
     public const STATUSES = ['planned', 'active', 'completed'];
 
@@ -22,6 +22,17 @@ class Cohort extends Model
     public function students(): \Illuminate\Database\Eloquent\Relations\HasMany
     {
         return $this->hasMany(Child::class);
+    }
+
+    public function overrides(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(CohortModuleOverride::class);
+    }
+
+    /** First day of the journey: the set start date, or the 1st of the intake month. */
+    public function journeyStart(): \Illuminate\Support\Carbon
+    {
+        return ($this->starts_on ?? $this->intake_month)->copy()->startOfDay();
     }
 
     public function isFull(): bool

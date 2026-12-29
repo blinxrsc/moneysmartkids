@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { router, useForm, usePage } from '@inertiajs/react';
+import { Link, router, useForm, usePage } from '@inertiajs/react';
 import StaffLayout from '../../Layouts/StaffLayout';
 import { CohortStatus, Field, FilterSelect } from '../../Components/staff';
 import { Empty, Modal } from '../../Components/ui';
@@ -10,7 +10,7 @@ function CohortForm({ cohort, centres, teachers, tiers, defaultCentre, onClose }
     const form = useForm({
         centre_id: cohort?.centre.id ?? defaultCentre ?? centres[0]?.id ?? '',
         name: cohort?.name ?? '', intake_month: cohort?.intake_month ?? thisMonth(), age_group: cohort?.age_group ?? Object.keys(tiers)[0],
-        capacity: cohort?.capacity ?? '', status: cohort?.status ?? 'planned', notes: cohort?.notes ?? '',
+        capacity: cohort?.capacity ?? '', status: cohort?.status ?? 'planned', notes: cohort?.notes ?? '', starts_on: cohort?.starts_on ?? '',
         teacher_ids: cohort?.teachers.map((t) => t.id) ?? [], lead_teacher_id: cohort?.teachers.find((t) => t.role === 'lead')?.id ?? '',
     });
     const centreTeachers = teachers.filter((t) => String(t.centre_id) === String(form.data.centre_id));
@@ -30,7 +30,11 @@ function CohortForm({ cohort, centres, teachers, tiers, defaultCentre, onClose }
                     </select>
                 </Field>
             )}
-            <Field label="Intake month" error={e.intake_month}><input type="month" className="input" value={form.data.intake_month} onChange={(ev) => form.setData('intake_month', ev.target.value)} /></Field>
+            <Field label="Intake month" error={e.intake_month}><input type="month" className="input" value={form.data.intake_month} onChange={(ev) => form.setData({ ...form.data, intake_month: ev.target.value, starts_on: '' })} /></Field>
+            <Field label="First class day (optional)" error={e.starts_on}>
+                <input type="date" className="input" min={`${form.data.intake_month}-01`} value={form.data.starts_on} onChange={(ev) => form.setData('starts_on', ev.target.value)} />
+                <p className="mt-1 text-xs text-slate-500">The journey starts here: month 1 opens on this day, month 2 a month later. Leave empty to start on the 1st.</p>
+            </Field>
             <Field label="Age group" error={e.age_group}>
                 <select className="input" value={form.data.age_group} onChange={(ev) => form.setData('age_group', ev.target.value)}>
                     {Object.entries(tiers).map(([k, t]) => <option key={k} value={k}>{t.name} ({t.ages})</option>)}
@@ -94,9 +98,11 @@ export default function Cohorts({ cohorts, centres, teachers, tiers, filterCentr
                                 <div className="mt-3 text-sm text-slate-600">
                                     <div>👩‍🏫 {c.teachers.length ? c.teachers.map((t) => t.name + (t.role === 'lead' ? ' (lead)' : '')).join(', ') : 'No teachers yet'}</div>
                                     <div>👥 Students: {c.students_count ?? 0}{c.capacity ? ` of ${c.capacity}` : ''}</div>
+                                    <div>🗺️ Journey starts {c.starts_on ?? `${c.intake_month}-01`}{c.journey_open ? ' · all modules open (HQ)' : ''}</div>
                                     {c.notes && <div className="mt-1 italic">{c.notes}</div>}
                                 </div>
                                 <div className="mt-4 flex gap-2">
+                                    <Link href={route('cohorts.journey', c.id)} className="btn-sky btn-sm">Journey</Link>
                                     <button className="btn-ghost btn-sm" onClick={() => setEditing(c)}>Edit</button>
                                     <button className="btn-sm btn bg-rose-50 text-rose-600" onClick={() => { if (window.confirm(`Delete ${c.name}?`)) router.delete(route('manage.cohorts.destroy', c.id), { preserveScroll: true }); }}>Delete</button>
                                 </div>

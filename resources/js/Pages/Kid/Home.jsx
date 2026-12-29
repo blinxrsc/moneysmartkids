@@ -5,9 +5,35 @@ import { Mubin } from '../../Components/ui';
 
 const bg = { coin: 'from-amber-300 to-amber-400', sky2: 'from-sky-300 to-sky-400', berry: 'from-pink-300 to-pink-400', grape: 'from-violet-300 to-violet-400', brand: 'from-emerald-300 to-emerald-400' };
 
-export default function Home({ tiers, myTier, modules, chores }) {
-    const order = [myTier, ...Object.keys(tiers).filter((t) => t !== myTier)];
-    const done = modules.filter((m) => m.status === 'done').length;
+const shortDate = (d) => new Date(d + 'T00:00:00').toLocaleDateString('en-MY', { day: 'numeric', month: 'short' });
+
+function ModuleCard({ entry, i }) {
+    const m = entry.module;
+    const locked = entry.status === 'upcoming' || entry.status === 'held';
+    const card = (
+        <div className={`relative block h-full overflow-hidden rounded-[2rem] bg-gradient-to-br ${locked ? 'from-slate-200 to-slate-300' : bg[m.color] || bg.brand} p-5 shadow-soft`}>
+            {m.status === 'done' && <span className="absolute right-4 top-4 rounded-full bg-white px-3 py-1 text-sm font-extrabold text-emerald-600">✅ Done</span>}
+            {!locked && m.status === 'started' && <span className="absolute right-4 top-4 rounded-full bg-white px-3 py-1 text-sm font-extrabold text-sky-600">▶ Continue</span>}
+            {entry.status === 'current' && m.status !== 'done' && <span className="absolute right-4 top-4 rounded-full bg-amber-300 px-3 py-1 text-sm font-extrabold text-amber-900">⭐ This month</span>}
+            {locked && <span className="absolute right-4 top-4 rounded-full bg-white/80 px-3 py-1 text-sm font-extrabold text-slate-600">🔒 {entry.status === 'held' ? 'Soon' : shortDate(entry.starts_on)}</span>}
+            <motion.div className={`mb-3 inline-block text-6xl leading-none ${locked ? 'grayscale' : ''}`} animate={locked ? {} : { rotate: [0, -8, 8, 0] }} transition={{ duration: 3, repeat: Infinity, delay: i * 0.4 }}>{m.emoji}</motion.div>
+            <div className={`mt-2 text-sm font-extrabold uppercase ${locked ? 'text-slate-500' : 'text-white/90'}`}>Month {entry.sequence}{entry.current_week ? ` · Week ${entry.current_week}` : ''}</div>
+            <div className={`font-display text-2xl font-extrabold ${locked ? 'text-slate-600' : 'text-white drop-shadow'}`}>{m.title}</div>
+            <p className={`mt-1 line-clamp-2 font-semibold ${locked ? 'text-slate-500' : 'text-white/95'}`}>{m.summary}</p>
+            <div className="mt-3 inline-flex items-center gap-1 rounded-full bg-white/90 px-3 py-1 font-display font-extrabold text-amber-600">🪙 +{m.bonus_points} BP</div>
+        </div>
+    );
+    return (
+        <motion.div initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.06 }} whileHover={locked ? {} : { y: -6, rotate: -1 }}>
+            {locked ? <div className="cursor-not-allowed" title={`Opens ${shortDate(entry.starts_on)}`}>{card}</div> : <Link href={route('kid.module', m.slug)}>{card}</Link>}
+        </motion.div>
+    );
+}
+
+export default function Home({ tiers, myTier, journey, earlier, chores }) {
+    const done = journey.filter((e) => e.module.status === 'done').length;
+    const tier = tiers[myTier];
+    const now = journey.find((e) => e.status === 'current');
 
     return (
         <KidLayout title="Adventure map">
@@ -15,11 +41,11 @@ export default function Home({ tiers, myTier, modules, chores }) {
                 <Mubin size={140} />
                 <div className="flex-1 text-center sm:text-left">
                     <h1 className="text-3xl font-extrabold drop-shadow sm:text-4xl">Your money adventure with Mubin!</h1>
-                    <p className="text-lg font-bold">Finish a module to earn Bonus Points. Save them in your Vault to watch them grow 🌱</p>
+                    <p className="text-lg font-bold">{now ? `This month: ${now.module.emoji} ${now.module.title}. ` : ''}A new adventure opens every month. Finish each one to earn Bonus Points 🌱</p>
                     <div className="mt-3 h-4 overflow-hidden rounded-full bg-white/40">
-                        <motion.div className="h-full rounded-full bg-white" initial={{ width: 0 }} animate={{ width: `${(done / modules.length) * 100}%` }} transition={{ duration: 1 }} />
+                        <motion.div className="h-full rounded-full bg-white" initial={{ width: 0 }} animate={{ width: `${journey.length ? (done / journey.length) * 100 : 0}%` }} transition={{ duration: 1 }} />
                     </div>
-                    <div className="mt-1 text-sm font-extrabold">{done} of {modules.length} adventures complete</div>
+                    <div className="mt-1 text-sm font-extrabold">{done} of {journey.length} adventures complete</div>
                 </div>
             </div>
 
@@ -38,30 +64,28 @@ export default function Home({ tiers, myTier, modules, chores }) {
                 </section>
             )}
 
-            {order.map((tier) => (
-                <section key={tier} className="mb-10">
-                    <h2 className="mb-4 flex items-center gap-2 text-2xl font-extrabold">
-                        <span className="text-3xl">{tiers[tier].emoji}</span>{tiers[tier].name}
-                        <span className="chip bg-white text-slate-500">ages {tiers[tier].ages}</span>
-                        {tier === myTier && <span className="chip bg-amber-300 text-amber-900">⭐ Your level</span>}
-                    </h2>
+            <section className="mb-10">
+                <h2 className="mb-4 flex items-center gap-2 text-2xl font-extrabold">
+                    <span className="text-3xl">{tier?.emoji}</span>{tier?.name} journey
+                    <span className="chip bg-white text-slate-500">ages {tier?.ages}</span>
+                </h2>
+                {journey.length === 0 ? (
+                    <div className="rounded-3xl bg-white p-8 text-center text-lg font-bold text-slate-500 shadow-soft">Your first adventure is on its way! 🚀</div>
+                ) : (
                     <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                        {modules.filter((m) => m.tier === tier).map((m, i) => (
-                            <motion.div key={m.id} initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.08 }} whileHover={{ y: -6, rotate: -1 }}>
-                                <Link href={route('kid.module', m.slug)} className={`relative block overflow-hidden rounded-[2rem] bg-gradient-to-br ${bg[m.color] || bg.brand} p-5 shadow-soft`}>
-                                    {m.status === 'done' && <span className="absolute right-4 top-4 rounded-full bg-white px-3 py-1 text-sm font-extrabold text-emerald-600">✅ Done</span>}
-                                    {m.status === 'started' && <span className="absolute right-4 top-4 rounded-full bg-white px-3 py-1 text-sm font-extrabold text-sky-600">▶ Continue</span>}
-                                    <motion.div className="mb-3 inline-block text-6xl leading-none" animate={{ rotate: [0, -8, 8, 0] }} transition={{ duration: 3, repeat: Infinity, delay: i * 0.4 }}>{m.emoji}</motion.div>
-                                    <div className="mt-2 text-sm font-extrabold uppercase text-white/90">Module {m.number}</div>
-                                    <div className="font-display text-2xl font-extrabold text-white drop-shadow">{m.title}</div>
-                                    <p className="mt-1 line-clamp-2 font-semibold text-white/95">{m.summary}</p>
-                                    <div className="mt-3 inline-flex items-center gap-1 rounded-full bg-white/90 px-3 py-1 font-display font-extrabold text-amber-600">🪙 +{m.bonus_points} BP</div>
-                                </Link>
-                            </motion.div>
-                        ))}
+                        {journey.map((e, i) => <ModuleCard key={e.module.id} entry={e} i={i} />)}
+                    </div>
+                )}
+            </section>
+
+            {earlier.length > 0 && (
+                <section className="mb-10">
+                    <h2 className="mb-3 text-xl font-extrabold">🏅 Adventures you finished before</h2>
+                    <div className="flex flex-wrap gap-3">
+                        {earlier.map((m) => <Link key={m.id} href={route('kid.module', m.slug)} className="chip bg-white px-4 py-2 text-base text-slate-700 shadow-soft">{m.emoji} {m.title}</Link>)}
                     </div>
                 </section>
-            ))}
+            )}
         </KidLayout>
     );
 }

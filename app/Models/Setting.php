@@ -37,6 +37,8 @@ class Setting extends Model
         // Subscriptions (URS FR-008)
         'grace_days' => ['value' => 7, 'label' => 'Grace period after a plan ends unpaid (days)', 'group' => 'billing'],
         'renewal_reminder_days' => ['value' => 7, 'label' => 'Remind parents this many days before a plan ends', 'group' => 'billing'],
+        // Learning journey (URS FR-009)
+        'teacher_preview_days' => ['value' => 7, 'label' => 'Teachers see a module\'s materials this many days before it starts', 'group' => 'journey'],
     ];
 
     public static function get(string $key): int
