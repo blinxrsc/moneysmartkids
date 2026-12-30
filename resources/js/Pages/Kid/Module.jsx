@@ -5,7 +5,35 @@ import KidLayout from '../../Layouts/KidLayout';
 import { Mubin } from '../../Components/ui';
 import { games } from '../../Games';
 
-const STEPS = [['lesson', '📖', 'Story'], ['game', '🎮', 'Game'], ['quiz', '🧠', 'Quiz'], ['mission', '🏠', 'Mission']];
+const STEPS = [['lesson', '📖', 'Story', 2], ['game', '🎮', 'Game', 4], ['quiz', '🧠', 'Quiz', 4], ['mission', '🏠', 'Mission', 2]];
+const shortDate = (d) => d ? new Date(d + 'T00:00:00').toLocaleDateString('en-MY', { day: 'numeric', month: 'short' }) : '';
+
+function WeekStrip({ weeks, currentWeek }) {
+    return (
+        <div className="my-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {weeks.map((w) => (
+                <div key={w.week} className={`rounded-2xl p-3 ${currentWeek === w.week ? 'bg-amber-300 text-amber-950 shadow-pop' : w.open ? 'bg-white' : 'bg-white/60 text-slate-400'}`}>
+                    <div className="flex items-center justify-between text-xs font-extrabold uppercase">
+                        <span>Week {w.week}</span>
+                        <span>{currentWeek === w.week ? '⭐ Now' : w.open ? '✓ Open' : `🔒 ${shortDate(w.starts_on)}`}</span>
+                    </div>
+                    <div className="mt-1 font-display text-lg font-extrabold leading-tight">{w.emoji} {w.title}</div>
+                    <div className="text-xs font-bold opacity-80">{w.mode} · {w.duration}</div>
+                </div>
+            ))}
+        </div>
+    );
+}
+
+function Locked({ week }) {
+    return (
+        <div className="rounded-3xl bg-white p-8 text-center shadow-soft">
+            <div className="text-6xl">🔒</div>
+            <div className="mt-2 font-display text-2xl font-extrabold">Opens {week?.starts_on ? `on ${shortDate(week.starts_on)}` : 'soon'}</div>
+            <p className="mt-1 font-bold text-slate-500">This is part of Week {week?.week}: {week?.title}. Mubin is getting it ready! 🐷</p>
+        </div>
+    );
+}
 
 function Lesson({ lessons, onDone }) {
     const [i, setI] = useState(0);
@@ -94,8 +122,10 @@ function Mission({ module, status }) {
     );
 }
 
-export default function Module({ module, progress }) {
-    const firstOpen = !progress.lesson ? 'lesson' : !progress.game ? 'game' : progress.quiz_score === null ? 'quiz' : 'mission';
+export default function Module({ module, progress, weeks, currentWeek, storyOpen, playOpen, sequence }) {
+    const firstOpen = !progress.lesson ? 'lesson' : !progress.game ? (playOpen ? 'game' : 'mission') : progress.quiz_score === null ? 'quiz' : 'mission';
+    const weekOf = (n) => weeks.find((w) => w.week === n);
+    const isOpen = (key) => (STEPS.find((x) => x[0] === key)[3] === 4 ? playOpen : storyOpen);
     const [step, setStep] = useState(firstOpen);
     const [playing, setPlaying] = useState(false);
     const Game = games[module.game_key];
@@ -111,17 +141,25 @@ export default function Module({ module, progress }) {
             <div className="mt-3 flex items-center gap-4">
                 <motion.span className="text-6xl" animate={{ rotate: [0, -10, 10, 0] }} transition={{ duration: 2.5, repeat: Infinity }}>{module.emoji}</motion.span>
                 <div>
-                    <div className="text-sm font-extrabold uppercase text-slate-500">Module {module.number}</div>
+                    <div className="text-sm font-extrabold uppercase text-slate-500">{sequence ? `Month ${sequence}` : 'Extra adventure'}</div>
                     <h1 className="text-3xl font-extrabold sm:text-4xl">{module.title}</h1>
                 </div>
                 {progress.completed && <span className="chip ml-auto bg-emerald-100 text-lg text-emerald-700">✅ Complete</span>}
             </div>
 
+            <WeekStrip weeks={weeks} currentWeek={currentWeek} />
+            {weekOf(1)?.open && currentWeek === 1 && (
+                <p className="mb-4 rounded-2xl bg-sky-50 p-3 font-bold text-sky-800">🏫 This week: your class at the centre with your teacher. The story opens in Week 2!</p>
+            )}
+            {currentWeek === 3 && (
+                <p className="mb-4 rounded-2xl bg-violet-50 p-3 font-bold text-violet-800">💬 This week: your live online class. Your teacher will share the link with your parent.</p>
+            )}
+
             <div className="my-6 grid grid-cols-4 gap-2">
-                {STEPS.map(([key, emoji, label], i) => (
+                {STEPS.map(([key, emoji, label, wk], i) => (
                     <button key={key} data-step={key} onClick={() => { setStep(key); setPlaying(false); }}
                         className={`relative rounded-2xl p-3 text-center font-display font-extrabold transition ${step === key ? 'bg-sky-500 text-white shadow-pop' : doneMap[key] ? 'bg-emerald-100 text-emerald-700' : 'bg-white text-slate-500'}`}>
-                        <div className="text-2xl">{doneMap[key] ? '✅' : emoji}</div>
+                        <div className="text-2xl">{doneMap[key] ? '✅' : isOpen(key) ? emoji : '🔒'}</div>
                         <div className="text-sm sm:text-base">{i + 1}. {label}</div>
                     </button>
                 ))}
@@ -129,8 +167,9 @@ export default function Module({ module, progress }) {
 
             <AnimatePresence mode="wait">
                 <motion.div key={step + playing} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }}>
-                    {step === 'lesson' && <Lesson lessons={module.lessons} onDone={finishLesson} />}
-                    {step === 'game' && (
+                    {!isOpen(step) && <Locked week={weekOf(STEPS.find((x) => x[0] === step)[3])} />}
+                    {isOpen(step) && step === 'lesson' && <Lesson lessons={module.lessons} onDone={finishLesson} />}
+                    {isOpen(step) && step === 'game' && (
                         <div className="rounded-[2rem] bg-white/90 p-5 shadow-soft">
                             {playing && Game ? <Game config={module.game_config || {}} onFinish={finishGame} /> : (
                                 <div className="py-6 text-center">
@@ -141,14 +180,14 @@ export default function Module({ module, progress }) {
                             )}
                         </div>
                     )}
-                    {step === 'quiz' && (progress.quiz_score !== null && !hasQuizResult ? (
+                    {isOpen(step) && step === 'quiz' && (progress.quiz_score !== null && !hasQuizResult ? (
                         <div className="rounded-3xl bg-white p-6 text-center shadow-soft">
                             <div className="text-6xl">🧠</div>
                             <div className="mt-2 font-display text-2xl font-extrabold">Quiz passed: {progress.quiz_score}/{module.questions.length}</div>
                             <button className="btn-sky mt-4" onClick={() => setStep('mission')}>Go to mission ➡</button>
                         </div>
                     ) : <Quiz module={module} />)}
-                    {step === 'mission' && <Mission module={module} status={progress.mission_status} />}
+                    {isOpen(step) && step === 'mission' && <Mission module={module} status={progress.mission_status} />}
                 </motion.div>
             </AnimatePresence>
 

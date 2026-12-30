@@ -11,6 +11,8 @@ class Lesson extends Model
 
     protected $appends = ['media'];
 
+    public const AUDIENCES = ['kid' => 'Child', 'parent' => 'Parent', 'teacher' => 'Teacher / trainer'];
+
     public function getMediaAttribute(): ?string
     {
         if ($this->media_path) {

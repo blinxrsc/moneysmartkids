@@ -32,7 +32,9 @@ class RewardsFlowTest extends TestCase
         $plan = Plan::create(['slug' => 'family', 'name' => 'Family', 'price_cents' => 2990, 'max_children' => 3]);
         $this->parent = User::create(['name' => 'P', 'email' => 'p@x.test', 'password' => 'password', 'role' => 'parent']);
         $this->parent->subscriptions()->create(['plan_id' => $plan->id, 'status' => 'active', 'current_period_end' => now()->addMonth()]);
-        $this->child = $this->parent->children()->create(['name' => 'Aina', 'age' => 9, 'access_code' => 'AAA-111']);
+        $this->child = $this->parent->children()->create(['name' => 'Aina', 'age' => 6, 'access_code' => 'AAA-111']);
+        // Not in a cohort: a personal journey from the profile date. Back-date it so months 1–3 are open.
+        $this->child->forceFill(['created_at' => now()->subMonths(3)])->save();
         $this->points = app(PointsService::class);
     }
 
@@ -43,7 +45,7 @@ class RewardsFlowTest extends TestCase
 
     public function test_completing_a_module_pays_once_with_perfect_bonus(): void
     {
-        $module = LearningModule::where('number', 1)->first();
+        $module = LearningModule::where('tier', 'little')->where('sequence', 1)->first();
         $this->withSession(['child_id' => $this->child->id]);
         $this->post(route('kid.module.lesson', $module))->assertRedirect();
         $this->post(route('kid.module.game', $module), ['score' => 80]);
@@ -58,7 +60,7 @@ class RewardsFlowTest extends TestCase
 
     public function test_failed_quiz_does_not_complete(): void
     {
-        $module = LearningModule::where('number', 2)->first();
+        $module = LearningModule::where('tier', 'little')->where('sequence', 2)->first();
         $this->withSession(['child_id' => $this->child->id]);
         $this->post(route('kid.module.lesson', $module));
         $this->post(route('kid.module.game', $module), ['score' => 90]);

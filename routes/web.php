@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\AdminController;
 use App\Http\Controllers\Admin\CentreController;
 use App\Http\Controllers\Admin\PaymentReportController;
 use App\Http\Controllers\Parent\BillingController;
+use App\Http\Controllers\Manage\JourneyController;
 use App\Http\Controllers\Admin\LicencePackageController;
 use App\Http\Controllers\Centre\DashboardController as CentreDashboardController;
 use App\Http\Controllers\Manage\CohortController;
@@ -98,6 +99,7 @@ Route::middleware('kid')->prefix('kid')->name('kid.')->group(function () {
 Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->group(function () {
     Route::get('/', [AdminController::class, 'dashboard'])->name('dashboard');
     Route::get('/modules', [AdminController::class, 'modules'])->name('modules');
+    Route::post('/modules', [AdminController::class, 'storeModule'])->name('modules.store');
     Route::get('/modules/{module}', [AdminController::class, 'editModule'])->name('modules.edit');
     Route::put('/modules/{module}', [AdminController::class, 'updateModule'])->name('modules.update');
     Route::post('/modules/{module}/lessons', [AdminController::class, 'addLesson'])->name('lessons.store');
@@ -161,6 +163,16 @@ Route::middleware(['auth', 'role:admin,licensee'])->prefix('manage')->name('mana
     Route::post('/cohorts', [CohortController::class, 'store'])->name('cohorts.store');
     Route::put('/cohorts/{cohort}', [CohortController::class, 'update'])->name('cohorts.update');
     Route::delete('/cohorts/{cohort}', [CohortController::class, 'destroy'])->name('cohorts.destroy');
+});
+
+// URS FR-009: a cohort's learning journey. HQ, the centre's licensee and the cohort's teachers can see it; only HQ overrides it.
+Route::middleware(['auth', 'role:admin,licensee,teacher,trainer'])->group(function () {
+    Route::get('/cohorts/{cohort}/journey', [JourneyController::class, 'show'])->name('cohorts.journey');
+});
+Route::middleware(['auth', 'role:admin'])->prefix('cohorts/{cohort}/journey')->name('cohorts.journey.')->group(function () {
+    Route::put('/modules/{module}', [JourneyController::class, 'override'])->name('override');
+    Route::delete('/modules/{module}', [JourneyController::class, 'reset'])->name('reset');
+    Route::put('/open-all', [JourneyController::class, 'openAll'])->name('open-all');
 });
 
 // Teachers (and later trainers)

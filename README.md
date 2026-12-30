@@ -131,6 +131,18 @@ Built against the URS (FR-005, FR-006, FR-008). Royalty settlement (FR-007) foll
 
 **Deploying this update:** pull, `composer install`, `npm install && npm run build`, `php artisan migrate`, `php artisan db:seed --class=PlanSeeder` (adds the two plans and switches off the old family plans), then `php artisan optimize:clear && php artisan config:cache && php artisan route:cache`. Make sure the scheduler runs, with a cron line for the web user: `* * * * * cd /var/www/moneysmartkids && php artisan schedule:run >> /dev/null 2>&1`.
 
+## MSK LMS 2027 — Module 4: Learning Journey
+
+Built against the URS (FR-009, FR-010).
+
+- **Twelve months per age group:** each module has a *month* (1–12) on its age group's journey (`learning_modules.sequence`). The existing modules took months 1–3 in their current order. HQ adds the rest in Admin → Modules & content → **New module** (a hidden draft using one of the 9 game engines), then fills it in and publishes it. The modules page shows how many of the 12 months are ready per age group.
+- **Four weeks per module (FR-010):** Week 1 Meet & Experience (class at the centre), Week 2 Story Time & Mission, Week 3 Interact & Learn (live online class), Week 4 Play, Apply & Achieve. Every lesson or upload now has a **week** and an **audience**: child, parent or teacher. HQ can write a short plan for each week, shown to teachers and parents.
+- **Cohort-based release (FR-009):** a cohort's journey starts on its *first class day* (new optional field; otherwise the 1st of the intake month). Month *n* starts *n−1* months later, and its weeks open on days 1, 8, 15 and 22. Children see only their own age group's journey; the story and home mission open in week 2, and the game and quiz in week 4, enforced on the server too. Modules a child finished before stay open. A child not yet placed in a cohort follows a personal schedule from the day their profile was made.
+- **HQ override:** on a cohort's **Journey** page (Cohorts → Journey), HQ can move a module's start date (and, by default, every following month by the same number of days, e.g. for a holiday), hold a module, open all its weeks now, or open the whole journey. Each change is in the audit log. Licensees and the cohort's teachers can see the journey but not change it.
+- **Teachers** see what each cohort is on now and next, and get each module's teacher and parent materials a set number of days before it starts (HQ setting, default 7). **Parents** see this month's module and week, the week's plan and the parent tips on the child's page.
+
+**Deploying this update:** pull, `composer install`, `npm install && npm run build`, `php artisan migrate`, then `php artisan optimize:clear && php artisan config:cache && php artisan route:cache`. Do **not** run `ModuleSeeder` on the live server: it replaces each module's lessons with the sample ones. After deploying, set each live cohort's first class day, check its Journey page, and add modules for the months that are still empty.
+
 ## How the flow works
 
 1. **Parent** registers → starts the 14-day free trial or picks a paid plan → pays (FPX) → adds children (each gets an access code).
