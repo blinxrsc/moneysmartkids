@@ -3,6 +3,7 @@
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\Admin\AdminController;
 use App\Http\Controllers\Admin\CentreController;
+use App\Http\Controllers\Admin\ModuleBuilderController;
 use App\Http\Controllers\Admin\PaymentReportController;
 use App\Http\Controllers\Parent\BillingController;
 use App\Http\Controllers\Manage\JourneyController;
@@ -98,13 +99,6 @@ Route::middleware('kid')->prefix('kid')->name('kid.')->group(function () {
 // ---- Admin ---------------------------------------------------------------
 Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->group(function () {
     Route::get('/', [AdminController::class, 'dashboard'])->name('dashboard');
-    Route::get('/modules', [AdminController::class, 'modules'])->name('modules');
-    Route::post('/modules', [AdminController::class, 'storeModule'])->name('modules.store');
-    Route::get('/modules/{module}', [AdminController::class, 'editModule'])->name('modules.edit');
-    Route::put('/modules/{module}', [AdminController::class, 'updateModule'])->name('modules.update');
-    Route::post('/modules/{module}/lessons', [AdminController::class, 'addLesson'])->name('lessons.store');
-    Route::delete('/lessons/{lesson}', [AdminController::class, 'deleteLesson'])->name('lessons.destroy');
-    Route::put('/modules/{module}/quiz', [AdminController::class, 'updateQuiz'])->name('quiz.update');
     Route::get('/redemptions', [AdminController::class, 'redemptions'])->name('redemptions');
     Route::post('/redemptions/{redemption}/fulfil', [AdminController::class, 'fulfil'])->name('redemptions.fulfil');
     Route::get('/settings', [AdminController::class, 'settings'])->name('settings');
@@ -163,6 +157,25 @@ Route::middleware(['auth', 'role:admin,licensee'])->prefix('manage')->name('mana
     Route::post('/cohorts', [CohortController::class, 'store'])->name('cohorts.store');
     Route::put('/cohorts/{cohort}', [CohortController::class, 'update'])->name('cohorts.update');
     Route::delete('/cohorts/{cohort}', [CohortController::class, 'destroy'])->name('cohorts.destroy');
+});
+
+// URS FR-011 / FR-012: module builder. HQ and content managers edit drafts; only HQ publishes.
+Route::middleware(['auth', 'role:admin,content'])->prefix('admin/modules')->name('admin.modules')->group(function () {
+    Route::get('/', [ModuleBuilderController::class, 'index']);
+    Route::post('/', [ModuleBuilderController::class, 'store'])->name('.store');
+    Route::get('/{module}', [ModuleBuilderController::class, 'edit'])->name('.edit');
+    Route::post('/{module}/drafts', [ModuleBuilderController::class, 'startDraft'])->name('.draft');
+    Route::put('/{module}/versions/{version}', [ModuleBuilderController::class, 'save'])->name('.save');
+    Route::post('/{module}/versions/{version}/submit', [ModuleBuilderController::class, 'submit'])->name('.submit');
+    Route::delete('/{module}/versions/{version}', [ModuleBuilderController::class, 'discard'])->name('.discard');
+    Route::post('/{module}/uploads', [ModuleBuilderController::class, 'upload'])->middleware('throttle:60,1')->name('.upload');
+});
+Route::middleware(['auth', 'role:admin'])->prefix('admin/modules')->name('admin.modules')->group(function () {
+    Route::post('/{module}/versions/{version}/publish', [ModuleBuilderController::class, 'publish'])->name('.publish');
+    Route::post('/{module}/versions/{version}/return', [ModuleBuilderController::class, 'returnToDraft'])->name('.return');
+    Route::put('/{module}/placement', [ModuleBuilderController::class, 'placement'])->name('.placement');
+    Route::put('/{module}/archive', [ModuleBuilderController::class, 'archive'])->name('.archive');
+    Route::post('/content-team', [ModuleBuilderController::class, 'addContentManager'])->name('.team');
 });
 
 // URS FR-009: a cohort's learning journey. HQ, the centre's licensee and the cohort's teachers can see it; only HQ overrides it.

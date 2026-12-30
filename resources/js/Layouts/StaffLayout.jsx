@@ -25,9 +25,10 @@ const NAV = {
     ],
     teacher: [['teacher.dashboard', 'teacher.dashboard', '🍎', 'My classes']],
     trainer: [['teacher.dashboard', 'teacher.dashboard', '🍎', 'My classes']],
+    content: [['admin.modules', 'admin.modules*', '📚', 'Modules & content']],
 };
 
-const PORTAL = { admin: 'HQ Admin', licensee: 'Licensee portal', teacher: 'Teacher portal', trainer: 'Trainer portal' };
+const PORTAL = { admin: 'HQ Admin', licensee: 'Licensee portal', teacher: 'Teacher portal', trainer: 'Trainer portal', content: 'Content studio' };
 
 /** Shows a new or reset temporary password once, so HQ / the licensee can hand it over. */
 function TempPasswordModal() {

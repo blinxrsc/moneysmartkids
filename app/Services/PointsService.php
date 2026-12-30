@@ -93,7 +93,7 @@ class PointsService
             $module = $progress->module;
             $child = $this->locked($progress->child);
 
-            $progress->update(['completed_at' => now()]);
+            $progress->update(['completed_at' => now(), 'module_version_id' => $module->published_version_id]);   // FR-012: the version the child finished
             $this->credit($child, 'pocket', $module->bonus_points, 'module', "Completed Module {$module->number}: {$module->title}", $module);
             $earned = $module->bonus_points;
             if ($progress->perfect_first_try) {

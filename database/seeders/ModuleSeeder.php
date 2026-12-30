@@ -35,6 +35,10 @@ class ModuleSeeder extends Seeder
             foreach ($quiz as $i => [$q, $options, $correct, $why]) {
                 $module->questions()->create(['question' => $q, 'options' => $options, 'correct_index' => $correct, 'explanation' => $why, 'sort' => $i]);
             }
+            // FR-012: version 1 is what children see now. Re-running the seeder starts a fresh history.
+            $module->versions()->delete();
+            $module->update(['status' => 'published', 'is_published' => true, 'published_version_id' => null]);
+            app(\App\Services\ModuleVersionService::class)->baseline($module->fresh());
         }
     }
 
