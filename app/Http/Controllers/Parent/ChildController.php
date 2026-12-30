@@ -105,9 +105,11 @@ class ChildController extends Controller
         $entries = $path->keyBy(fn ($e) => $e['module']->id);
         $storyLessons = \App\Models\Lesson::whereIn('learning_module_id', $entries->keys()->merge($progress->keys()))->where('audience', 'kid')->where('type', 'interactive')->get(['uid', 'title', 'learning_module_id'])->groupBy('learning_module_id');
         $storyProgress = \App\Models\StoryProgress::where('child_id', $child->id)->get()->keyBy('lesson_uid');
+        $homeActions = app(\App\Services\HomeActionService::class)->sync($child)->map->toUi(true);
         $parentNotes = \App\Models\Lesson::whereIn('learning_module_id', $entries->keys())->where('audience', 'parent')->orderBy('week')->orderBy('sort')->get()->groupBy('learning_module_id');
 
         return Inertia::render('Parent/ChildDetail', [
+            'homeActions' => $homeActions,
             'child' => $child->summary(),
             'centres' => \App\Models\Centre::openForRegistration()->orderBy('name')->get(['id', 'name', 'city', 'state']),
             // The child's own journey, plus any other module they've started or finished.
@@ -172,12 +174,4 @@ class ChildController extends Controller
         return back()->with('success', $paid > 0 ? "Chore confirmed: +{$paid} BP." : 'Chore confirmed. This week\'s chore point limit is already reached.');
     }
 
-    public function confirmMission(Request $request, ModuleProgress $progress, PointsService $points)
-    {
-        $this->own($request, $progress->child);
-        $approve = $request->boolean('approve');
-        $points->confirmMission($progress, $approve);
-
-        return back()->with('success', $approve ? 'Mission confirmed! 🎉' : 'Mission sent back to try again.');
-    }
 }

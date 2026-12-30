@@ -9,7 +9,7 @@ class LearningModule extends Model
 {
     protected $guarded = [];
 
-    protected $casts = ['objectives' => 'array', 'game_config' => 'array', 'week_notes' => 'array', 'is_published' => 'boolean'];
+    protected $casts = ['objectives' => 'array', 'game_config' => 'array', 'week_notes' => 'array', 'home_actions' => 'array', 'is_published' => 'boolean'];
 
     public const TIERS = [
         'little' => ['name' => 'Little Savers', 'ages' => '5–7', 'emoji' => '🐣'],

@@ -8,7 +8,7 @@ import { coerce, downloadCsv, QUIZ_HEADER, quizFromRows, readTable, rowsToObject
 import StoryPlayer, { previewDriver } from '../../Components/StoryPlayer';
 
 const VSTATUS = { draft: 'bg-slate-100 text-slate-700', review: 'bg-amber-100 text-amber-800', published: 'bg-emerald-100 text-emerald-700', superseded: 'bg-slate-100 text-slate-500', discarded: 'bg-rose-50 text-rose-500' };
-const TABS = [['about', '📝 About'], ['weeks', '🗓️ Weeks 1–4'], ['quiz', '🧠 Quiz'], ['game', '🎮 Game'], ['preview', '👀 Preview'], ['versions', '🕘 Versions']];
+const TABS = [['about', '📝 About'], ['weeks', '🗓️ Weeks 1–4'], ['actions', '🏠 Home actions'], ['quiz', '🧠 Quiz'], ['game', '🎮 Game'], ['preview', '👀 Preview'], ['versions', '🕘 Versions']];
 const AUD_EMOJI = { kid: '🧒', parent: '👪', teacher: '🧑‍🏫' };
 
 const mediaUrl = (l, storageUrl) => (l.media_path ? `${storageUrl}/${l.media_path}` : l.media_url || null);
@@ -75,7 +75,7 @@ function About({ c, set, readOnly, moduleId, storageUrl, colors, errors }) {
             <Field label="🧒 Kid activity" hint="What the child does this month, in the class and the app.">{area('kid_activity', 3)}</Field>
             <Field label="👪 Parent activity" hint="How parents join in at home.">{area('parent_activity', 3)}</Field>
             <Field label="🧑‍🏫 Teacher activity" hint="What the teacher runs in the Week 1 class (the full guide goes in Week 1 as a teacher file).">{area('teacher_activity', 3)}</Field>
-            <Field label="🏠 Home action (mission)" hint="One clear task a parent can confirm. Opens in Week 2." error={errors['content.mission']}>{area('mission', 3, 'e.g. Count the coins in your money box with a parent')}</Field>
+            <div className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">🏠 Home actions (the tasks parents confirm) have their own tab.</div>
         </div>
     );
 }
@@ -339,6 +339,44 @@ function Weeks({ c, set, readOnly, weeks, audiences, types, moduleId, storageUrl
     );
 }
 
+
+/* ---------- Home actions (URS FR-015) ---------- */
+function HomeActions({ c, set, readOnly, weeks, evidenceRules, verificationRules, blankAction, errors }) {
+    const list = c.home_actions ?? [];
+    const put = (i, patch) => set({ home_actions: list.map((a, k) => (k === i ? { ...a, ...patch } : a)) });
+    return (
+        <div className="space-y-4">
+            <p className="text-sm text-slate-500">Each child gets the home action when its week opens. It moves Assigned → In progress → Submitted → Parent verified → (Teacher reviewed) → Completed, and the points are paid when it's completed. Photos are private: only the parent, the child's teacher, the centre and HQ can see them.</p>
+            {list.map((a, i) => (
+                <div key={a.uid ?? i} className="rounded-2xl bg-amber-50 p-4">
+                    <div className="grid gap-3 md:grid-cols-2">
+                        <Field label="Title" error={errors[`content.home_actions.${i}.title`]}><input className="input" disabled={readOnly} maxLength={80} value={a.title} onChange={(e) => put(i, { title: e.target.value })} /></Field>
+                        <Field label="Objective"><input className="input" disabled={readOnly} maxLength={200} placeholder="What the child practises" value={a.objective ?? ''} onChange={(e) => put(i, { objective: e.target.value })} /></Field>
+                        <div className="md:col-span-2"><Field label="Instructions for the child"><textarea className="input" rows="2" disabled={readOnly} maxLength={1000} placeholder="e.g. Count the coins in your money box with a parent" value={a.instructions ?? ''} onChange={(e) => put(i, { instructions: e.target.value })} /></Field></div>
+                        <div className="grid grid-cols-3 gap-2">
+                            <Field label="Opens in"><select className="input" disabled={readOnly} value={a.week} onChange={(e) => put(i, { week: Number(e.target.value) })}>{Object.entries(weeks).map(([w, m]) => <option key={w} value={w}>Week {w}</option>)}</select></Field>
+                            <Field label="Due after (days)"><input type="number" min="1" max="28" className="input" disabled={readOnly} value={a.due_days} onChange={(e) => put(i, { due_days: Number(e.target.value) })} /></Field>
+                            <Field label="Points"><input type="number" min="0" max="1000" className="input" disabled={readOnly} value={a.points} onChange={(e) => put(i, { points: Number(e.target.value) })} /></Field>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                            <Field label="Evidence"><select className="input" disabled={readOnly} value={a.evidence} onChange={(e) => put(i, { evidence: e.target.value })}>{Object.entries(evidenceRules).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
+                            <Field label="Checked by"><select className="input" disabled={readOnly} value={a.verification} onChange={(e) => put(i, { verification: e.target.value })}>{Object.entries(verificationRules).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
+                        </div>
+                        <div className="md:col-span-2">
+                            <Field label="Checklist (one step per line, up to 8)" hint="The child ticks every step before sending it.">
+                                <textarea className="input" rows="3" disabled={readOnly} value={(a.checklist ?? []).join('\n')} onChange={(e) => put(i, { checklist: e.target.value.split('\n').slice(0, 8) })} />
+                            </Field>
+                        </div>
+                    </div>
+                    {!readOnly && <button className="mt-2 text-sm font-bold text-rose-500" onClick={() => set({ home_actions: list.filter((_, k) => k !== i) })}>Remove this home action</button>}
+                </div>
+            ))}
+            {!readOnly && list.length < 3 && <button className="btn-ghost btn-sm" onClick={() => set({ home_actions: [...list, { ...blankAction, uid: null, title: list.length ? `Home action ${list.length + 1}` : 'Home mission' }] })}>+ Add home action</button>}
+            <p className="text-xs text-slate-500">Children who already have a home action keep the version they were given; changes apply to new assignments.</p>
+        </div>
+    );
+}
+
 /* ---------- Quiz ---------- */
 function Quiz({ c, set, readOnly, errors }) {
     const qs = c.questions ?? [];
@@ -495,7 +533,7 @@ function Game({ c, set, readOnly, games }) {
 }
 
 /* ---------- Preview ---------- */
-function Preview({ c, weeks, storageUrl }) {
+function Preview({ c, weeks, storageUrl, verificationRules }) {
     const [who, setWho] = useState('kid');
     const [week, setWeek] = useState(2);
     const items = (c.lessons ?? []).filter((l) => l.audience === who && l.week === week);
@@ -530,7 +568,9 @@ function Preview({ c, weeks, storageUrl }) {
                             </div>
                         );
                     })}
-                    {who === 'kid' && week === 2 && c.mission && <div className="rounded-2xl bg-emerald-50 p-4"><b>🏠 Home mission:</b> {c.mission}</div>}
+                    {who !== 'teacher' && (c.home_actions ?? []).filter((a) => a.week === week).map((a, i) => (
+                        <div key={i} className="rounded-2xl bg-emerald-50 p-4"><b>🏠 {a.title}:</b> {a.instructions}{a.checklist?.length ? <ul className="mt-1 text-sm">{a.checklist.map((x) => <li key={x}>⬜ {x}</li>)}</ul> : null}<div className="mt-1 text-xs text-slate-500">Due {a.due_days} days after the week opens · {a.points} BP · {verificationRules?.[a.verification]}</div></div>
+                    ))}
                     {who === 'kid' && week === 4 && <div className="rounded-2xl bg-white p-4"><b>🎮 Game:</b> {c.game_key} · <b>🧠 Quiz:</b> {(c.questions ?? []).length} questions · <b>🪙 {c.bonus_points} BP</b></div>}
                 </div>
             </div>
@@ -564,7 +604,7 @@ function Versions({ versions, module, draftOpen, completions }) {
 }
 
 /* ---------- Page ---------- */
-export default function ModuleBuilder({ module, draft, versions, completions, games, tiers, weeks, audiences, types, colors, takenSequences, storageUrl, isAdmin, errors = {} }) {
+export default function ModuleBuilder({ module, draft, versions, completions, games, tiers, weeks, audiences, types, colors, takenSequences, storageUrl, isAdmin, evidenceRules, verificationRules, blankAction, errors = {} }) {
     const [tab, setTab] = useState('about');
     const [c, setC] = useState(draft?.content ?? module.published);
     const [dirty, setDirty] = useState(false);
@@ -631,9 +671,10 @@ export default function ModuleBuilder({ module, draft, versions, completions, ga
                         {!c ? <p className="text-slate-500">This module has no content yet.</p> : <>
                             {tab === 'about' && <About c={c} set={set} readOnly={readOnly} moduleId={module.id} storageUrl={storageUrl} colors={colors} errors={errors} />}
                             {tab === 'weeks' && <Weeks c={c} set={set} readOnly={readOnly} weeks={weeks} audiences={audiences} types={types} moduleId={module.id} storageUrl={storageUrl} />}
+                            {tab === 'actions' && <HomeActions c={c} set={set} readOnly={readOnly} weeks={weeks} evidenceRules={evidenceRules} verificationRules={verificationRules} blankAction={blankAction} errors={errors} />}
                             {tab === 'quiz' && <Quiz c={c} set={set} readOnly={readOnly} errors={errors} />}
                             {tab === 'game' && <Game c={c} set={set} readOnly={readOnly} games={games} />}
-                            {tab === 'preview' && <Preview c={c} weeks={weeks} storageUrl={storageUrl} />}
+                            {tab === 'preview' && <Preview c={c} weeks={weeks} storageUrl={storageUrl} verificationRules={verificationRules} />}
                         </>}
                         {tab === 'versions' && <Versions versions={versions} module={module} draftOpen={!!draft} completions={completions} />}
                     </div>

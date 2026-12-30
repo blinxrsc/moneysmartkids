@@ -172,6 +172,18 @@ Built against the URS (FR-013, FR-014).
 
 **Deploying this update:** pull, `composer install`, `npm install && npm run build`, `php artisan migrate` (adds lesson uids and story progress), then `php artisan optimize:clear && php artisan config:cache && php artisan route:cache`.
 
+## MSK LMS 2027 — Module 7: Home Action Engine
+
+Built against the URS (FR-015, FR-016).
+
+- **Home action builder (FR-015):** the module builder has a **Home actions** tab (up to 3 per module, versioned with the module). Each has a title, objective, instructions, the week it opens, a due date (days after that week opens), a checklist (up to 8 steps), the evidence rule (nothing, a note, a photo, or a photo or a note), the verification rule (parent confirms, or parent then teacher) and reward points. The old single "mission" became each module's first home action.
+- **Workflow (FR-016):** **Assigned** (automatically, when the action's week opens for the child) → **In progress** (the child ticks the checklist) → **Submitted** (every step ticked, plus the evidence asked for) → **Parent verified** → **Teacher reviewed** → **Completed**. Points are paid once, on completion. A parent (from Submitted) or the teacher (from Parent verified) can **send it back** with a comment. If an action needs teacher review but the child has no cohort teacher yet, the parent's confirmation completes it. Overdue and late submissions are marked.
+- **Where it shows:** children see **To do at home** on their adventure map and do the action in the module's Home action step (they can take a photo on the phone). Parents check actions on Family HQ and see all of a child's actions, with a timeline, on the child's page. Teachers get **Home actions to review** on their dashboard, plus each student's counts (done / being checked / late).
+- **Privacy:** photos are stored on the private disk (`storage/app/private/home-actions/{child}/`), never in public storage, and are served only to the child's parent, the child's cohort teachers, the centre's licensee and HQ. `msk:prune-evidence` runs daily at 03:30 and deletes photos of actions completed more than **180 days** ago (Admin → Plans & rules → *Delete home action photos…*).
+- A child keeps the version of an action they were given; edits apply to new assignments.
+
+**Deploying this update:** pull, `composer install`, `npm install && npm run build`, `php artisan migrate` (turns each module's mission into a home action and carries over missions already sent or confirmed), then `php artisan optimize:clear && php artisan config:cache && php artisan route:cache`. Make sure `storage/app/private` is writable by the web user.
+
 ## How the flow works
 
 1. **Parent** registers → starts the 14-day free trial or picks a paid plan → pays (FPX) → adds children (each gets an access code).

@@ -38,6 +38,12 @@ class ModuleSeeder extends Seeder
             foreach ($quiz as $i => [$q, $options, $correct, $why]) {
                 $module->questions()->create(['question' => $q, 'options' => $options, 'correct_index' => $correct, 'explanation' => $why, 'sort' => $i]);
             }
+            // FR-015: the module's home action (the old "mission"), checked by a parent.
+            $module->update(['home_actions' => [\App\Support\HomeAction::clean([
+                'week' => 2, 'title' => 'Home mission', 'objective' => 'Practise this month\'s money idea at home.', 'instructions' => $data['mission'],
+                'due_days' => 7, 'checklist' => ['Do the mission with a parent', 'Tell your parent what you learned'],
+                'evidence' => $data['sequence'] === 1 ? 'photo_or_note' : 'note', 'verification' => $data['sequence'] === 1 ? 'parent_teacher' : 'parent', 'points' => 50,
+            ])]]);
             // FR-012: version 1 is what children see now. Re-running the seeder starts a fresh history.
             $module->versions()->delete();
             $module->update(['status' => 'published', 'is_published' => true, 'published_version_id' => null]);

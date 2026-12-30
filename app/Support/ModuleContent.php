@@ -12,12 +12,12 @@ use App\Models\Lesson;
  */
 final class ModuleContent
 {
-    public const FIELDS = ['title', 'emoji', 'color', 'summary', 'objectives', 'mission', 'bonus_points', 'age_min', 'age_max', 'duration_weeks',
+    public const FIELDS = ['title', 'emoji', 'color', 'summary', 'objectives', 'mission', 'home_actions', 'bonus_points', 'age_min', 'age_max', 'duration_weeks',
         'thumbnail_path', 'teacher_activity', 'parent_activity', 'kid_activity', 'week_notes', 'game_key', 'game_config'];
 
     public const TYPES = ['story' => 'Story text', 'interactive' => 'Interactive story', 'video' => 'Video', 'image' => 'Image', 'pdf' => 'PDF'];
 
-    public const COLORS = ['brand', 'sky', 'coin', 'grape', 'leaf', 'coral'];
+    public const COLORS = ['brand', 'coin', 'sky2', 'berry', 'grape'];   // the kid card palette (Kid/Home.jsx)
 
     /** Rules for saving a draft: types and sizes only, so work in progress can be saved. */
     public static function draftRules(): array
@@ -43,6 +43,7 @@ final class ModuleContent
             'content.week_notes.*' => 'nullable|string|max:500',
             'content.game_key' => 'required|string|in:'.implode(',', array_keys(self::games())),
             'content.game_config' => 'nullable|array',
+            ...HomeAction::rules('content.home_actions'),
             'content.lessons' => 'nullable|array|max:40',
             'content.lessons.*.uid' => 'nullable|uuid',
             'content.lessons.*.story' => 'nullable|array',
@@ -72,6 +73,9 @@ final class ModuleContent
         $out['objectives'] = array_values(array_filter(array_map('trim', $c['objectives'] ?? []), 'strlen'));
         $out['week_notes'] = collect($c['week_notes'] ?? [])->only([1, 2, 3, 4])->map(fn ($v) => trim((string) $v))->filter()->all() ?: null;
         $out['bonus_points'] = (int) ($c['bonus_points'] ?? 0);
+        $out['home_actions'] = array_values(array_map([HomeAction::class, 'clean'], $c['home_actions'] ?? []));
+        // The old single mission text follows the first home action (older screens still read it).
+        $out['mission'] = $out['home_actions'][0]['instructions'] ?? ($out['home_actions'] ? $out['home_actions'][0]['title'] : ($c['mission'] ?? '')) ?? '';
         $out['duration_weeks'] = (int) ($c['duration_weeks'] ?? 4);
         $out['color'] = $c['color'] ?? 'brand';
         $out['lessons'] = array_values(array_map(fn ($l) => [
@@ -131,7 +135,11 @@ final class ModuleContent
         filled($c['title'] ?? null) || $p[] = 'Add a title.';
         filled($c['summary'] ?? null) || $p[] = 'Add a short summary.';
         count($c['objectives'] ?? []) > 0 || $p[] = 'Add at least one learning objective.';
-        filled($c['mission'] ?? null) || $p[] = 'Write the home action (mission) a parent can confirm.';
+        $actions = $c['home_actions'] ?? [];
+        count($actions) > 0 || $p[] = 'Add at least one home action a parent can confirm.';
+        foreach ($actions as $i => $a) {
+            filled($a['instructions'] ?? null) || $p[] = 'Home action "'.($a['title'] ?: ($i + 1)).'": write the instructions.';
+        }
         $kid->where('week', 2)->isNotEmpty() || $p[] = 'Add at least one Week 2 story (text or interactive) for children.';
         collect($c['lessons'] ?? [])->where('audience', 'teacher')->where('week', 1)->isNotEmpty() || $p[] = 'Add the Week 1 teacher guide or class plan.';
         $questions = $c['questions'] ?? [];

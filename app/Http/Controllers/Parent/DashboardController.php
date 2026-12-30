@@ -26,9 +26,9 @@ class DashboardController extends Controller
             'children' => $children->map->summary(),
             'centres' => \App\Models\Centre::openForRegistration()->orderBy('name')->get(['id', 'name', 'city', 'state']),
             'defaultCentre' => $user->centre_id,
-            'missions' => ModuleProgress::with(['child:id,name,avatar', 'module:id,title,emoji,mission'])
-                ->whereIn('child_id', $ids)->where('mission_status', 'submitted')->latest('updated_at')->get()
-                ->map(fn ($p) => ['id' => $p->id, 'child' => $p->child, 'module' => $p->module, 'note' => $p->mission_note]),
+            // URS FR-016: home actions waiting for the parent to check.
+            'homeActions' => $children->flatMap(fn ($c) => app(\App\Services\HomeActionService::class)->sync($c))
+                ->where('status', 'submitted')->each->load('child')->values()->map->toUi(true),
             'chores' => Chore::with('child:id,name,avatar')->whereIn('child_id', $ids)->where('status', 'done')->get(),
             'redemptions' => Redemption::with('child')->whereIn('child_id', $ids)->whereIn('status', ['cooling_off', 'awaiting_parent'])
                 ->oldest()->get()->map->toArrayForUi(),

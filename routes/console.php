@@ -24,3 +24,8 @@ Artisan::command('msk:renew-subscriptions', function (\App\Services\RenewalServi
 Schedule::command('msk:weekly-interest')->weeklyOn(1, '00:05')->timezone('Asia/Kuala_Lumpur');
 Schedule::command('msk:tick')->hourly();
 Schedule::command('msk:renew-subscriptions')->dailyAt('09:00')->timezone('Asia/Kuala_Lumpur')->withoutOverlapping();
+
+Artisan::command('msk:prune-evidence', function (\App\Services\HomeActionService $actions) {
+    $this->info('Deleted '.$actions->pruneEvidence().' old home action photos.');
+})->purpose('Delete home action photos after the retention period');
+Schedule::command('msk:prune-evidence')->dailyAt('03:30')->timezone('Asia/Kuala_Lumpur');

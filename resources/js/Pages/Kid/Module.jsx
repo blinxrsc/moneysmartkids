@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import StoryPlayer, { serverDriver } from '../../Components/StoryPlayer';
+import { KidHomeAction } from '../../Components/HomeActionCard';
 import { Link, router, usePage } from '@inertiajs/react';
 import { AnimatePresence, motion } from 'framer-motion';
 import KidLayout from '../../Layouts/KidLayout';
 import { Mubin } from '../../Components/ui';
 import { games } from '../../Games';
 
-const STEPS = [['lesson', '📖', 'Story', 2], ['game', '🎮', 'Game', 4], ['quiz', '🧠', 'Quiz', 4], ['mission', '🏠', 'Mission', 2]];
+const STEPS = [['lesson', '📖', 'Story', 2], ['game', '🎮', 'Game', 4], ['quiz', '🧠', 'Quiz', 4], ['mission', '🏠', 'Home action', 2]];
 const shortDate = (d) => d ? new Date(d + 'T00:00:00').toLocaleDateString('en-MY', { day: 'numeric', month: 'short' }) : '';
 
 function WeekStrip({ weeks, currentWeek }) {
@@ -118,28 +119,12 @@ function Quiz({ module }) {
     );
 }
 
-function Mission({ module, status }) {
-    const [note, setNote] = useState('');
-    return (
-        <div className="rounded-3xl bg-gradient-to-br from-amber-100 to-pink-100 p-6 text-center shadow-soft">
-            <div className="text-6xl">🏠</div>
-            <div className="mt-2 font-display text-2xl font-extrabold">Real-life mission</div>
-            <p className="mx-auto mt-2 max-w-lg text-lg font-semibold">{module.mission}</p>
-            <p className="mt-1 font-bold text-amber-700">Your parent confirms it → +50 BP bonus!</p>
-            {status === 'submitted' && <div className="chip mt-4 bg-sky-100 text-sky-700">⏳ Waiting for your parent to check</div>}
-            {status === 'confirmed' && <div className="chip mt-4 bg-emerald-100 text-emerald-700">✅ Mission confirmed!</div>}
-            {['none', 'rejected'].includes(status) && (
-                <div className="mx-auto mt-4 max-w-md">
-                    {status === 'rejected' && <p className="mb-2 font-bold text-rose-500">Your parent asked you to try again.</p>}
-                    <textarea className="input" rows="2" placeholder="Tell your parent what you did (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
-                    <button className="btn-coin mt-3 w-full" onClick={() => router.post(route('kid.module.mission', module.id), { note }, { preserveScroll: true })}>I did my mission! 📨</button>
-                </div>
-            )}
-        </div>
-    );
+function Mission({ actions }) {
+    if (!actions.length) return <div className="rounded-3xl bg-white p-8 text-center font-bold text-slate-500 shadow-soft">🏠 No home action for this module yet.</div>;
+    return <div className="space-y-5">{actions.map((a) => <KidHomeAction key={a.id} a={a} />)}</div>;
 }
 
-export default function Module({ module, progress, weeks, currentWeek, storyOpen, playOpen, sequence }) {
+export default function Module({ module, progress, weeks, currentWeek, storyOpen, playOpen, sequence, homeActions = [] }) {
     const firstOpen = !progress.lesson ? 'lesson' : !progress.game ? (playOpen ? 'game' : 'mission') : progress.quiz_score === null ? 'quiz' : 'mission';
     const weekOf = (n) => weeks.find((w) => w.week === n);
     const isOpen = (key) => (STEPS.find((x) => x[0] === key)[3] === 4 ? playOpen : storyOpen);
@@ -147,7 +132,7 @@ export default function Module({ module, progress, weeks, currentWeek, storyOpen
     const [playing, setPlaying] = useState(false);
     const Game = games[module.game_key];
     const hasQuizResult = !!usePage().props.flash?.quizResult;
-    const doneMap = { lesson: progress.lesson, game: progress.game, quiz: progress.quiz_score !== null, mission: progress.mission_status === 'confirmed' };
+    const doneMap = { lesson: progress.lesson, game: progress.game, quiz: progress.quiz_score !== null, mission: homeActions.length > 0 && homeActions.every((a) => a.status === 'completed') };
 
     const finishLesson = () => router.post(route('kid.module.lesson', module.id), {}, { preserveScroll: true, onSuccess: () => setStep('game') });
     const finishGame = (score) => router.post(route('kid.module.game', module.id), { score }, { preserveScroll: true, onSuccess: () => { setPlaying(false); if (score >= 50) setStep('quiz'); } });
@@ -204,7 +189,7 @@ export default function Module({ module, progress, weeks, currentWeek, storyOpen
                             <button className="btn-sky mt-4" onClick={() => setStep('mission')}>Go to mission ➡</button>
                         </div>
                     ) : <Quiz module={module} />)}
-                    {isOpen(step) && step === 'mission' && <Mission module={module} status={progress.mission_status} />}
+                    {isOpen(step) && step === 'mission' && <Mission actions={homeActions} />}
                 </motion.div>
             </AnimatePresence>
 

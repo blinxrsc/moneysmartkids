@@ -30,7 +30,7 @@ function ModuleCard({ entry, i }) {
     );
 }
 
-export default function Home({ tiers, myTier, journey, earlier, chores }) {
+export default function Home({ tiers, myTier, journey, earlier, chores, homeActions = [] }) {
     const done = journey.filter((e) => e.module.status === 'done').length;
     const tier = tiers[myTier];
     const now = journey.find((e) => e.status === 'current');
@@ -48,6 +48,20 @@ export default function Home({ tiers, myTier, journey, earlier, chores }) {
                     <div className="mt-1 text-sm font-extrabold">{done} of {journey.length} adventures complete</div>
                 </div>
             </div>
+
+            {homeActions.length > 0 && (
+                <section className="mb-8 rounded-3xl bg-white p-5 shadow-soft">
+                    <h2 className="mb-3 text-2xl font-extrabold">🏠 To do at home</h2>
+                    <div className="flex flex-wrap gap-3">
+                        {homeActions.map((a) => (
+                            <Link key={a.id} href={route('kid.module', a.slug)} className={`flex items-center gap-3 rounded-2xl px-4 py-2 font-bold ${a.overdue ? 'bg-rose-50' : 'bg-amber-50'}`}>
+                                <span>{a.module?.emoji} {a.title}</span>
+                                <span className="chip bg-white text-slate-600">{a.status === 'submitted' || a.status === 'parent_verified' ? '⏳ Being checked' : a.overdue ? '⏰ Late' : a.due_on ? `by ${shortDate(a.due_on)}` : a.status_label}</span>
+                            </Link>
+                        ))}
+                    </div>
+                </section>
+            )}
 
             {chores.length > 0 && (
                 <section className="mb-8 rounded-3xl bg-white p-5 shadow-soft">
