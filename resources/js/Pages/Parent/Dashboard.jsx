@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import ParentLayout from '../../Layouts/ParentLayout';
 import { ago, bp, date, Empty, Modal, Pop, rm, Stat, StatusChip } from '../../Components/ui';
 import ChildProfileFields from '../../Components/ChildProfileFields';
+import { ReviewButtons, ReviewCard } from '../../Components/HomeActionCard';
 
 const freeAvatars = ['🐷', '🐱', '🐶'];
 
@@ -71,13 +72,13 @@ function Approve({ r, onClose }) {
     );
 }
 
-export default function Dashboard({ familyPlan, children, missions, chores, redemptions, activity, centres = [], defaultCentre = null }) {
+export default function Dashboard({ familyPlan, children, homeActions = [], chores, redemptions, activity, centres = [], defaultCentre = null }) {
     const [adding, setAdding] = useState(false);
     const [approving, setApproving] = useState(null);
     const totalPoints = children.reduce((s, c) => s + c.total_points, 0);
     const covered = children.filter((c) => c.has_access).length;
     const attention = children.filter((c) => !c.has_access || c.subscription?.status === 'grace');
-    const todo = missions.length + chores.length + redemptions.filter((r) => r.status === 'awaiting_parent').length;
+    const todo = homeActions.length + chores.length + redemptions.filter((r) => r.status === 'awaiting_parent').length;
 
     return (
         <ParentLayout title="Family HQ">
@@ -112,7 +113,7 @@ export default function Dashboard({ familyPlan, children, missions, chores, rede
             <div className="mt-6 grid gap-4 sm:grid-cols-3">
                 <Stat label="Family points" value={totalPoints.toLocaleString()} sub={`≈ ${rm(totalPoints / 100)}`} emoji="🪙" tone="coin" />
                 <Stat label="Modules done" value={children.reduce((s, c) => s + c.modules_done, 0)} sub={`across ${children.length} children`} emoji="📚" tone="brand" />
-                <Stat label="Needs you" value={todo} sub="missions, chores & rewards" emoji="👀" tone="berry" />
+                <Stat label="Needs you" value={todo} sub="home actions, chores & rewards" emoji="👀" tone="berry" />
             </div>
 
             <section className="mt-8">
@@ -181,18 +182,15 @@ export default function Dashboard({ familyPlan, children, missions, chores, rede
                 </section>
 
                 <section className="card">
-                    <h2 className="mb-4 text-2xl font-extrabold">🏠 Missions & chores to confirm</h2>
-                    {missions.length + chores.length === 0 ? <Empty emoji="✨">Nothing to confirm right now.</Empty> : (
+                    <h2 className="mb-4 text-2xl font-extrabold">🏠 Home actions & chores to check</h2>
+                    {homeActions.length + chores.length === 0 ? <Empty emoji="✨">Nothing to confirm right now.</Empty> : (
                         <ul className="space-y-3">
-                            {missions.map((m) => (
-                                <li key={'m' + m.id} className="rounded-2xl bg-slate-50 p-3">
-                                    <div className="font-bold">{m.child.avatar} {m.child.name} · {m.module.emoji} {m.module.title}</div>
-                                    <div className="text-sm text-slate-600">Mission: {m.module.mission}</div>
-                                    {m.note && <div className="mt-1 rounded-xl bg-white p-2 text-sm italic">"{m.note}"</div>}
-                                    <div className="mt-2 flex gap-2">
-                                        <button className="btn-primary btn-sm" onClick={() => router.post(route('parent.missions.confirm', m.id), { approve: true })}>They did it ✅</button>
-                                        <button className="btn-ghost btn-sm" onClick={() => router.post(route('parent.missions.confirm', m.id), { approve: false })}>Try again</button>
-                                    </div>
+                            {homeActions.map((a) => (
+                                <li key={'h' + a.id}>
+                                    <ReviewCard a={a}>
+                                        <ReviewButtons approveLabel="They did it ✅" onApprove={() => router.post(route('parent.home-actions.verify', a.id), {}, { preserveScroll: true })}
+                                            onSendBack={(comment) => router.post(route('parent.home-actions.return', a.id), { comment }, { preserveScroll: true })} />
+                                    </ReviewCard>
                                 </li>
                             ))}
                             {chores.map((c) => (

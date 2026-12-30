@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Link, router, useForm } from '@inertiajs/react';
 import ChildProfileFields from '../../Components/ChildProfileFields';
+import { ReviewButtons, ReviewCard } from '../../Components/HomeActionCard';
 import ParentLayout from '../../Layouts/ParentLayout';
 import { bp, date, Empty, Modal, Pop, rm, Stat, StatusChip } from '../../Components/ui';
 
-export default function ChildDetail({ child, modules, chores, transactions, locks, redemptions, centres = [] }) {
+export default function ChildDetail({ child, modules, chores, transactions, locks, redemptions, centres = [], homeActions = [] }) {
     const chore = useForm({ title: '', bonus_points: 10 });
     const [editing, setEditing] = useState(false);
     const profile = useForm({ name: child.name, dob: child.dob ?? '', gender: child.gender ?? '', centre_id: child.centre?.id ?? '' });
@@ -31,8 +32,19 @@ export default function ChildDetail({ child, modules, chores, transactions, lock
             </div>
 
             <section className="card mt-6">
+                {homeActions.length > 0 && (
+                    <div className="mb-6">
+                        <h2 className="mb-3 text-2xl font-extrabold">🏠 Home actions</h2>
+                        <div className="grid gap-3 md:grid-cols-2">{homeActions.map((a) => (
+                            <ReviewCard key={a.id} a={a}>
+                                {a.status === 'submitted' && <ReviewButtons approveLabel="They did it ✅" onApprove={() => router.post(route('parent.home-actions.verify', a.id), {}, { preserveScroll: true })}
+                                    onSendBack={(comment) => router.post(route('parent.home-actions.return', a.id), { comment }, { preserveScroll: true })} />}
+                            </ReviewCard>
+                        ))}</div>
+                    </div>
+                )}
                 <h2 className="mb-1 text-2xl font-extrabold">📚 Learning journey</h2>
-                <p className="mb-4 text-sm text-slate-500">One module a month. Week 1 is the class at the centre, week 2 the story and home mission, week 3 the live online class, week 4 the game and quiz.</p>
+                <p className="mb-4 text-sm text-slate-500">One module a month. Week 1 is the class at the centre, week 2 the story and home action, week 3 the live online class, week 4 the game and quiz.</p>
                 {(() => {
                     const now = modules.find((m) => m.journey?.status === 'current');
                     if (!now) return null;
@@ -65,7 +77,7 @@ export default function ChildDetail({ child, modules, chores, transactions, lock
                                 <div className="mt-2 flex gap-1">
                                     {['Story', 'Game', 'Quiz'].map((s, i) => <span key={s} className={`chip ${steps[i] ? 'bg-emerald-200 text-emerald-800' : 'bg-white text-slate-400'}`}>{steps[i] ? '✓' : '○'} {s}</span>)}
                                 </div>
-                                <div className="mt-2 text-sm text-slate-600">{p?.completed ? `✅ Completed · +${m.bonus_points} BP` : p ? 'In progress' : 'Not started'}{p?.mission_status && p.mission_status !== 'none' ? ` · mission ${p.mission_status}` : ''}</div>
+                                <div className="mt-2 text-sm text-slate-600">{p?.completed ? `✅ Completed · +${m.bonus_points} BP` : p ? 'In progress' : 'Not started'}</div>
                             </div>
                         );
                     })}

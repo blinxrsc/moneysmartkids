@@ -38,6 +38,7 @@ class Setting extends Model
         'grace_days' => ['value' => 7, 'label' => 'Grace period after a plan ends unpaid (days)', 'group' => 'billing'],
         'renewal_reminder_days' => ['value' => 7, 'label' => 'Remind parents this many days before a plan ends', 'group' => 'billing'],
         // Learning journey (URS FR-009)
+        'evidence_retention_days' => ['value' => 180, 'label' => 'Delete home action photos this many days after completion', 'group' => 'journey'],
         'teacher_preview_days' => ['value' => 7, 'label' => 'Teachers see a module\'s materials this many days before it starts', 'group' => 'journey'],
     ];
 

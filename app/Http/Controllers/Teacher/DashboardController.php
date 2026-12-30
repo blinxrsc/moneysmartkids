@@ -12,15 +12,21 @@ class DashboardController extends Controller
     public function index(Request $request, \App\Services\JourneyService $journey)
     {
         $user = $request->user()->load(['centre', 'cohorts.students.parent:id,name,phone', 'cohorts.students.subscription', 'teachingModules']);
+        // URS FR-016 / FR-028: home action status per student, and what's waiting for this teacher.
+        $actions = app(\App\Services\HomeActionService::class);
+        $assignments = $user->cohorts->flatMap->students->unique('id')->flatMap(fn ($s) => $actions->sync($s))->each->load('child:id,name,avatar,cohort_id');
+        $byChild = $assignments->groupBy('child_id');
 
         return Inertia::render('Teacher/Dashboard', [
             'centre' => $user->centre?->only(['code', 'name', 'city', 'state']),
             'cohorts' => $user->cohorts->sortByDesc('intake_month')->values()->map(fn ($c) => [
                 'id' => $c->id, 'name' => $c->name, 'status' => $c->status, 'role' => $c->pivot->role, 'capacity' => $c->capacity,
                 'now' => $this->now($journey->forCohort($c), $journey),
-                'students' => $c->students->sortBy('name')->values()->map(fn ($s) => ['id' => $s->id, 'name' => $s->name, 'avatar' => $s->avatar, 'age' => $s->age, 'parent' => $s->parent?->name, 'phone' => $s->parent?->phone, 'has_access' => $s->hasAccess()]),
+                'students' => $c->students->sortBy('name')->values()->map(fn ($s) => ['id' => $s->id, 'name' => $s->name, 'avatar' => $s->avatar, 'age' => $s->age, 'parent' => $s->parent?->name, 'phone' => $s->parent?->phone, 'has_access' => $s->hasAccess(),
+                    'home_actions' => ($byChild[$s->id] ?? collect())->countBy('status')->all(), 'overdue' => ($byChild[$s->id] ?? collect())->filter->isOverdue()->count()]),
             ]),
             'weeks' => \App\Models\LearningModule::WEEKS,
+            'reviews' => $assignments->where('status', 'parent_verified')->filter(fn ($a) => ($a->action['verification'] ?? '') === 'parent_teacher')->values()->map->toUi(true),
             'modules' => $user->teachingModules->sortBy('number')->values()->map->only(['id', 'number', 'title', 'emoji', 'summary']),
         ]);
     }

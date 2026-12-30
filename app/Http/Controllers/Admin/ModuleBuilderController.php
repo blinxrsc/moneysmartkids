@@ -62,7 +62,7 @@ class ModuleBuilderController extends Controller
         }
         $module = LearningModule::create([
             ...$data, 'slug' => $slug, 'number' => (LearningModule::max('number') ?? 0) + 1, 'age_min' => $min, 'age_max' => $max,
-            'emoji' => '💡', 'color' => 'brand', 'summary' => '', 'objectives' => [], 'mission' => '', 'bonus_points' => 100,
+            'emoji' => '💡', 'color' => 'brand', 'summary' => '', 'objectives' => [], 'mission' => '', 'home_actions' => [\App\Support\HomeAction::clean(\App\Support\HomeAction::blank())], 'bonus_points' => 100,
             'game_config' => ModuleContent::games()[$data['game_key']]['config'] ?? null, 'is_published' => false, 'status' => 'draft',
         ]);
         $this->versions->startDraft($module, $request->user());
@@ -91,6 +91,9 @@ class ModuleBuilderController extends Controller
             'audiences' => Lesson::AUDIENCES,
             'types' => ModuleContent::TYPES,
             'colors' => ModuleContent::COLORS,
+            'evidenceRules' => \App\Support\HomeAction::EVIDENCE,
+            'verificationRules' => \App\Support\HomeAction::VERIFICATION,
+            'blankAction' => \App\Support\HomeAction::blank(),
             'takenSequences' => LearningModule::where('tier', $module->tier)->whereKeyNot($module->id)->whereNotNull('sequence')->pluck('title', 'sequence'),
             'storageUrl' => rtrim(Storage::disk('public')->url(''), '/'),
             'isAdmin' => $request->user()->role === User::ADMIN,

@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\ModuleBuilderController;
 use App\Http\Controllers\Admin\PaymentReportController;
 use App\Http\Controllers\Parent\BillingController;
 use App\Http\Controllers\Manage\JourneyController;
+use App\Http\Controllers\HomeActionController;
 use App\Http\Controllers\Admin\LicencePackageController;
 use App\Http\Controllers\Centre\DashboardController as CentreDashboardController;
 use App\Http\Controllers\Manage\CohortController;
@@ -64,7 +65,8 @@ Route::middleware(['auth', 'role:parent', 'contact.verified'])->prefix('parent')
     Route::post('/children/{child}/play', [ChildController::class, 'play'])->name('children.play');
     Route::post('/children/{child}/chores', [ChildController::class, 'addChore'])->name('chores.store');
     Route::post('/chores/{chore}/confirm', [ChildController::class, 'confirmChore'])->name('chores.confirm');
-    Route::post('/missions/{progress}', [ChildController::class, 'confirmMission'])->name('missions.confirm');
+    Route::post('/home-actions/{assignment}/verify', [HomeActionController::class, 'verify'])->name('home-actions.verify');
+    Route::post('/home-actions/{assignment}/return', [HomeActionController::class, 'parentReturn'])->name('home-actions.return');
 
     Route::post('/redemptions/{redemption}/approve', [RedemptionController::class, 'approve'])->name('redemptions.approve');
     Route::post('/redemptions/{redemption}/decline', [RedemptionController::class, 'decline'])->name('redemptions.decline');
@@ -83,7 +85,8 @@ Route::middleware('kid')->prefix('kid')->name('kid.')->group(function () {
     Route::post('/modules/{module}/stories/{uid}', [LearnController::class, 'storyStep'])->middleware('throttle:120,1')->name('module.story');
     Route::post('/modules/{module}/game', [LearnController::class, 'gameDone'])->name('module.game');
     Route::post('/modules/{module}/quiz', [LearnController::class, 'quiz'])->name('module.quiz');
-    Route::post('/modules/{module}/mission', [LearnController::class, 'mission'])->name('module.mission');
+    Route::post('/home-actions/{assignment}/checklist', [HomeActionController::class, 'toggle'])->name('home-actions.toggle');
+    Route::post('/home-actions/{assignment}/submit', [HomeActionController::class, 'submit'])->middleware('throttle:20,1')->name('home-actions.submit');
     Route::post('/chores/{chore}/done', [LearnController::class, 'choreDone'])->name('chores.done');
 
     Route::get('/wallet', [WalletController::class, 'show'])->name('wallet');
@@ -178,6 +181,13 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin/modules')->name('admin.
     Route::put('/{module}/archive', [ModuleBuilderController::class, 'archive'])->name('.archive');
     Route::post('/content-team', [ModuleBuilderController::class, 'addContentManager'])->name('.team');
 });
+
+// URS FR-016: teacher review of home actions, and the private evidence photo.
+Route::middleware(['auth', 'role:admin,teacher,trainer'])->prefix('home-actions')->name('home-actions.')->group(function () {
+    Route::post('/{assignment}/approve', [HomeActionController::class, 'approve'])->name('approve');
+    Route::post('/{assignment}/send-back', [HomeActionController::class, 'teacherReturn'])->name('send-back');
+});
+Route::middleware(['auth'])->get('/home-actions/{assignment}/evidence', [HomeActionController::class, 'evidence'])->name('home-actions.evidence');
 
 // URS FR-009: a cohort's learning journey. HQ, the centre's licensee and the cohort's teachers can see it; only HQ overrides it.
 Route::middleware(['auth', 'role:admin,licensee,teacher,trainer'])->group(function () {

@@ -1,9 +1,11 @@
 import { Link } from '@inertiajs/react';
 import StaffLayout from '../../Layouts/StaffLayout';
 import { CohortStatus, day } from '../../Components/staff';
+import { router } from '@inertiajs/react';
+import { ReviewButtons, ReviewCard } from '../../Components/HomeActionCard';
 import { Empty, Mubin } from '../../Components/ui';
 
-export default function Dashboard({ centre, cohorts, modules, weeks }) {
+export default function Dashboard({ centre, cohorts, modules, weeks, reviews = [] }) {
     return (
         <StaffLayout title="My classes">
             <div className="mb-6 flex items-center gap-4 rounded-3xl bg-gradient-to-r from-sky-400 to-emerald-400 p-5 text-white shadow-soft">
@@ -14,6 +16,18 @@ export default function Dashboard({ centre, cohorts, modules, weeks }) {
                 </div>
             </div>
             <div className="grid gap-6 lg:grid-cols-2">
+                {reviews.length > 0 && (
+                    <section className="card lg:col-span-2">
+                        <h2 className="mb-1 text-xl font-extrabold">🏠 Home actions to review ({reviews.length})</h2>
+                        <p className="mb-3 text-sm text-slate-500">Parents have confirmed these. Approve to complete them and pay the points, or send back to the child with a comment.</p>
+                        <div className="grid gap-3 md:grid-cols-2">{reviews.map((a) => (
+                            <ReviewCard key={a.id} a={a}>
+                                <ReviewButtons approveLabel="Approve ✅" commentForApprove onApprove={(comment) => router.post(route('home-actions.approve', a.id), { comment }, { preserveScroll: true })}
+                                    onSendBack={(comment) => router.post(route('home-actions.send-back', a.id), { comment }, { preserveScroll: true })} />
+                            </ReviewCard>
+                        ))}</div>
+                    </section>
+                )}
                 <section className="card">
                     <h2 className="mb-3 text-xl font-extrabold">My cohorts</h2>
                     {cohorts.length === 0 ? <Empty emoji="🗓️">You haven't been assigned to a cohort yet.</Empty> : (
@@ -33,7 +47,8 @@ export default function Dashboard({ centre, cohorts, modules, weeks }) {
                                 </div>
                                 {c.students.length > 0 && (
                                     <ul className="mt-2 space-y-1 rounded-xl bg-slate-50 p-2 text-sm">{c.students.map((s) => (
-                                        <li key={s.id} className="flex justify-between gap-2"><span>{s.avatar} <b>{s.name}</b> · {s.age ?? '—'} yrs{!s.has_access && <span className="chip ml-1 bg-rose-100 text-xs text-rose-700">plan not active</span>}</span><span className="text-slate-500">{s.parent}{s.phone ? ` · ${s.phone}` : ''}</span></li>
+                                        <li key={s.id} className="flex justify-between gap-2"><span>{s.avatar} <b>{s.name}</b> · {s.age ?? '—'} yrs{!s.has_access && <span className="chip ml-1 bg-rose-100 text-xs text-rose-700">plan not active</span>}
+                                            <span className="ml-1 text-xs text-slate-500">🏠 {s.home_actions.completed ?? 0} done{(s.home_actions.submitted ?? 0) + (s.home_actions.parent_verified ?? 0) ? ` · ${(s.home_actions.submitted ?? 0) + (s.home_actions.parent_verified ?? 0)} being checked` : ''}{s.overdue ? <b className="text-rose-600"> · {s.overdue} late</b> : ''}</span></span><span className="text-slate-500">{s.parent}{s.phone ? ` · ${s.phone}` : ''}</span></li>
                                     ))}</ul>
                                 )}
                             </li>

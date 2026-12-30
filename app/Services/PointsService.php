@@ -124,26 +124,6 @@ class PointsService
         }
     }
 
-    public function confirmMission(ModuleProgress $progress, bool $approve): void
-    {
-        DB::transaction(function () use ($progress, $approve) {
-            $progress = ModuleProgress::whereKey($progress->id)->lockForUpdate()->firstOrFail();
-            if ($progress->mission_status !== 'submitted') {
-                $this->fail('mission', 'This mission is not waiting for confirmation.');
-            }
-            $child = $this->locked($progress->child);
-            if (! $approve) {
-                $progress->update(['mission_status' => 'rejected']);
-
-                return;
-            }
-            $progress->update(['mission_status' => 'confirmed']);
-            $points = Setting::get('mission_points');
-            $this->credit($child, 'pocket', $points, 'mission', "Home mission: {$progress->module->title}", $progress->module);
-            $this->log($child, '🏠', "{$child->name}'s home mission was confirmed (+{$points} BP)");
-        });
-    }
-
     public function confirmChore(Chore $chore): int
     {
         return DB::transaction(function () use ($chore) {

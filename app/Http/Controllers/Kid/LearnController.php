@@ -53,7 +53,10 @@ class LearnController extends Controller
         $path = $journey->forChild($child);
         $onPath = collect($path)->pluck('module.id')->filter();
 
+        $homeActions = app(\App\Services\HomeActionService::class)->sync($child)->where('status', '!=', 'completed')->values();
+
         return Inertia::render('Kid/Home', [
+            'homeActions' => $homeActions->map(fn ($a) => [...$a->toUi(), 'slug' => $a->module?->slug]),
             'tiers' => LearningModule::TIERS,
             'myTier' => $child->cohort?->age_group ?? $child->tierKey(),
             'journey' => JourneyService::toUi(collect($path)->filter(fn ($e) => $e['module'])->values()->all(), $status),
@@ -93,6 +96,7 @@ class LearnController extends Controller
                 'mission' => $open(LearningModule::MISSION_WEEK) ? $module->mission : null,
                 'game_key' => $open(LearningModule::GAME_WEEK) ? $module->game_key : null,
             ],
+            'homeActions' => app(\App\Services\HomeActionService::class)->sync($child)->where('learning_module_id', $module->id)->values()->map->toUi(),
             'weeks' => array_values($entry['weeks']),
             'sequence' => $entry['sequence'] ?? null,
             'currentWeek' => $entry['current_week'],
@@ -180,18 +184,6 @@ class LearnController extends Controller
 
         return back()->with('quizResult', ['right' => $right, 'total' => $questions->count(), 'passed' => $passed, 'results' => $results])
             ->with('celebrate', $completedNow);
-    }
-
-    public function mission(Request $request, LearningModule $module, JourneyService $journey)
-    {
-        $note = $request->validate(['note' => 'nullable|string|max:300'])['note'] ?? null;
-        $this->requireWeek($this->child($request), $module, $journey, LearningModule::MISSION_WEEK);
-        $p = $this->progressFor($this->child($request), $module);
-        if (in_array($p->mission_status, ['none', 'rejected'])) {
-            $p->update(['mission_status' => 'submitted', 'mission_note' => $note]);
-        }
-
-        return back()->with('success', 'Mission sent to your parent! 📨');
     }
 
     private function finishIfReady(ModuleProgress $p, PointsService $points): bool
