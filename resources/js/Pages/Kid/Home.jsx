@@ -1,4 +1,5 @@
 import { Link, router } from '@inertiajs/react';
+import { classTime, JoinButton } from '../../Components/LiveClassCard';
 import { motion } from 'framer-motion';
 import KidLayout from '../../Layouts/KidLayout';
 import { Mubin } from '../../Components/ui';
@@ -30,7 +31,7 @@ function ModuleCard({ entry, i }) {
     );
 }
 
-export default function Home({ tiers, myTier, journey, earlier, chores, homeActions = [] }) {
+export default function Home({ tiers, myTier, journey, earlier, chores, homeActions = [], liveClasses = [] }) {
     const done = journey.filter((e) => e.module.status === 'done').length;
     const tier = tiers[myTier];
     const now = journey.find((e) => e.status === 'current');
@@ -48,6 +49,19 @@ export default function Home({ tiers, myTier, journey, earlier, chores, homeActi
                     <div className="mt-1 text-sm font-extrabold">{done} of {journey.length} adventures complete</div>
                 </div>
             </div>
+
+            {liveClasses.map((lc) => (
+                <section key={lc.id} className="mb-6 rounded-3xl bg-gradient-to-r from-violet-200 to-sky-200 p-5 shadow-soft">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <div className="text-sm font-extrabold uppercase text-violet-700">💬 Live class with your teacher</div>
+                            <div className="font-display text-2xl font-extrabold">{lc.module?.emoji} {lc.title}</div>
+                            <div className="font-bold text-slate-700">{classTime(lc.starts_at)}</div>
+                        </div>
+                        <JoinButton s={lc} big />
+                    </div>
+                </section>
+            ))}
 
             {homeActions.length > 0 && (
                 <section className="mb-8 rounded-3xl bg-white p-5 shadow-soft">

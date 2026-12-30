@@ -5,6 +5,7 @@ import ParentLayout from '../../Layouts/ParentLayout';
 import { ago, bp, date, Empty, Modal, Pop, rm, Stat, StatusChip } from '../../Components/ui';
 import ChildProfileFields from '../../Components/ChildProfileFields';
 import { ReviewButtons, ReviewCard } from '../../Components/HomeActionCard';
+import LiveClassCard from '../../Components/LiveClassCard';
 
 const freeAvatars = ['🐷', '🐱', '🐶'];
 
@@ -72,7 +73,7 @@ function Approve({ r, onClose }) {
     );
 }
 
-export default function Dashboard({ familyPlan, children, homeActions = [], chores, redemptions, activity, centres = [], defaultCentre = null }) {
+export default function Dashboard({ familyPlan, children, homeActions = [], liveClasses = [], chores, redemptions, activity, centres = [], defaultCentre = null }) {
     const [adding, setAdding] = useState(false);
     const [approving, setApproving] = useState(null);
     const totalPoints = children.reduce((s, c) => s + c.total_points, 0);
@@ -115,6 +116,13 @@ export default function Dashboard({ familyPlan, children, homeActions = [], chor
                 <Stat label="Modules done" value={children.reduce((s, c) => s + c.modules_done, 0)} sub={`across ${children.length} children`} emoji="📚" tone="brand" />
                 <Stat label="Needs you" value={todo} sub="home actions, chores & rewards" emoji="👀" tone="berry" />
             </div>
+
+            {liveClasses.length > 0 && (
+                <section className="card mb-6">
+                    <h2 className="mb-3 text-2xl font-extrabold">💬 Live classes</h2>
+                    <div className="space-y-3">{liveClasses.map((lc) => <LiveClassCard key={lc.id} s={lc} />)}</div>
+                </section>
+            )}
 
             <section className="mt-8">
                 <div className="mb-3 flex items-center justify-between">

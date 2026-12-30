@@ -29,3 +29,8 @@ Artisan::command('msk:prune-evidence', function (\App\Services\HomeActionService
     $this->info('Deleted '.$actions->pruneEvidence().' old home action photos.');
 })->purpose('Delete home action photos after the retention period');
 Schedule::command('msk:prune-evidence')->dailyAt('03:30')->timezone('Asia/Kuala_Lumpur');
+
+Artisan::command('msk:live-class-reminders', function (\App\Services\LiveSessionService $live) {
+    $this->info('Reminders sent for '.$live->sendReminders().' live classes.');
+})->purpose('Email parents the day before a live class');
+Schedule::command('msk:live-class-reminders')->hourly()->withoutOverlapping();

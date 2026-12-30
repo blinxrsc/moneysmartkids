@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import StoryPlayer, { serverDriver } from '../../Components/StoryPlayer';
 import { KidHomeAction } from '../../Components/HomeActionCard';
+import { classTime, JoinButton } from '../../Components/LiveClassCard';
 import { Link, router, usePage } from '@inertiajs/react';
 import { AnimatePresence, motion } from 'framer-motion';
 import KidLayout from '../../Layouts/KidLayout';
@@ -124,7 +125,7 @@ function Mission({ actions }) {
     return <div className="space-y-5">{actions.map((a) => <KidHomeAction key={a.id} a={a} />)}</div>;
 }
 
-export default function Module({ module, progress, weeks, currentWeek, storyOpen, playOpen, sequence, homeActions = [] }) {
+export default function Module({ module, progress, weeks, currentWeek, storyOpen, playOpen, sequence, homeActions = [], liveClasses = [] }) {
     const firstOpen = !progress.lesson ? 'lesson' : !progress.game ? (playOpen ? 'game' : 'mission') : progress.quiz_score === null ? 'quiz' : 'mission';
     const weekOf = (n) => weeks.find((w) => w.week === n);
     const isOpen = (key) => (STEPS.find((x) => x[0] === key)[3] === 4 ? playOpen : storyOpen);
@@ -153,8 +154,14 @@ export default function Module({ module, progress, weeks, currentWeek, storyOpen
             {weekOf(1)?.open && currentWeek === 1 && (
                 <p className="mb-4 rounded-2xl bg-sky-50 p-3 font-bold text-sky-800">🏫 This week: your class at the centre with your teacher. The story opens in Week 2!</p>
             )}
-            {currentWeek === 3 && (
-                <p className="mb-4 rounded-2xl bg-violet-50 p-3 font-bold text-violet-800">💬 This week: your live online class. Your teacher will share the link with your parent.</p>
+            {liveClasses.map((lc) => (
+                <div key={lc.id} className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-violet-50 p-4">
+                    <div className="font-bold text-violet-900">💬 Live class: {classTime(lc.starts_at)} · {lc.duration_minutes} min{lc.trainer ? ` with ${lc.trainer.name}` : ''}</div>
+                    <JoinButton s={lc} />
+                </div>
+            ))}
+            {currentWeek === 3 && liveClasses.length === 0 && (
+                <p className="mb-4 rounded-2xl bg-violet-50 p-3 font-bold text-violet-800">💬 This week: your live online class. The time will appear here soon.</p>
             )}
 
             <div className="my-6 grid grid-cols-4 gap-2">

@@ -143,12 +143,12 @@ export function Empty({ emoji = '🌱', children }) {
     );
 }
 
-export function Modal({ open, onClose, title, children }) {
+export function Modal({ open, onClose, title, children, wide = false }) {
     return (
         <AnimatePresence>
             {open && (
                 <motion.div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/40 p-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}>
-                    <motion.div className="card w-full max-w-lg" initial={{ scale: 0.9, y: 20 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.9, y: 20 }} onClick={(e) => e.stopPropagation()}>
+                    <motion.div className={`card max-h-[92vh] w-full overflow-y-auto ${wide ? 'max-w-3xl' : 'max-w-lg'}`} initial={{ scale: 0.9, y: 20 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.9, y: 20 }} onClick={(e) => e.stopPropagation()}>
                         <div className="mb-4 flex items-center justify-between">
                             <h3 className="text-2xl font-extrabold">{title}</h3>
                             <button onClick={onClose} className="text-2xl text-slate-400 hover:text-slate-600" aria-label="Close">×</button>

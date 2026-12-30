@@ -26,6 +26,8 @@ class DashboardController extends Controller
             'children' => $children->map->summary(),
             'centres' => \App\Models\Centre::openForRegistration()->orderBy('name')->get(['id', 'name', 'city', 'state']),
             'defaultCentre' => $user->centre_id,
+            // URS FR-019: upcoming live classes, with the Meet link for children who have a place.
+            'liveClasses' => app(\App\Services\LiveSessionService::class)->forChildren($children->pluck('id')),
             // URS FR-016: home actions waiting for the parent to check.
             'homeActions' => $children->flatMap(fn ($c) => app(\App\Services\HomeActionService::class)->sync($c))
                 ->where('status', 'submitted')->each->load('child')->values()->map->toUi(true),

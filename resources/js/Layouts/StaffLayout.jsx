@@ -13,6 +13,7 @@ const NAV = {
         ['admin.packages.index', 'admin.packages.*', '📦', 'Licence packages'],
         ['admin.modules', 'admin.modules*', '📚', 'Modules & content'],
         ['admin.redemptions', 'admin.redemptions*', '💸', 'Payouts'],
+        ['live-classes.index', 'live-classes.*', '💬', 'Live classes'],
         ['admin.payments', 'admin.payments*', '🧾', 'Payments'],
         ['admin.parents', 'admin.parents', '👨‍👩‍👧', 'Families'],
         ['admin.settings', 'admin.settings', '⚙️', 'Plans & rules'],
