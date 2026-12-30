@@ -112,7 +112,11 @@ class ModuleBuilderController extends Controller
     {
         $this->belongs($module, $version);
         $data = $request->validate(ModuleContent::draftRules());
-        $this->versions->save($version, $data['content']);
+        $content = ModuleContent::clean($data['content']);
+        if ($errors = ModuleContent::storyErrors($content)) {
+            throw \Illuminate\Validation\ValidationException::withMessages($errors);
+        }
+        $this->versions->save($version, $content);
 
         return back()->with('success', 'Draft saved.');
     }
@@ -132,7 +136,7 @@ class ModuleBuilderController extends Controller
 
         return response()->json([
             'path' => $path, 'url' => Storage::disk('public')->url($path), 'name' => $request->file('file')->getClientOriginalName(),
-            'type' => str_starts_with($mime, 'video/') ? 'video' : (str_starts_with($mime, 'image/') ? 'image' : ($mime === 'application/pdf' ? 'pdf' : 'video')),
+            'type' => str_starts_with($mime, 'video/') ? 'video' : (str_starts_with($mime, 'image/') ? 'image' : ($mime === 'application/pdf' ? 'pdf' : (str_starts_with($mime, 'audio/') ? 'audio' : 'video'))),
         ]);
     }
 

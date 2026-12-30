@@ -156,6 +156,22 @@ Built against the URS (FR-011, FR-012).
 
 **Deploying this update:** pull, `composer install`, `npm install && npm run build` (adds the `read-excel-file` package), `php artisan migrate` (gives every existing module its version 1 from today's content), then `php artisan optimize:clear && php artisan config:cache && php artisan route:cache`. Make sure `php artisan storage:link` has been run once so uploaded files are reachable.
 
+## MSK LMS 2027 — Module 6: Story Engine
+
+Built against the URS (FR-013, FR-014).
+
+- **Story builder (FR-013):** in the module builder, add an item of type **Interactive story** (usually Week 2, for children). A story has up to 8 **characters** (name and emoji) and up to 40 **scenes**. Each scene has a character, narration text, an optional scene emoji, picture and narration audio (MP3/M4A), and is one of:
+  - **Narration**, then the next scene;
+  - **Question**: 2–4 answers, one or more correct, feedback for each answer, then the next scene;
+  - **Choice (branch)**: "What would you do?" with 2–3 choices, each with feedback and its own next scene;
+  - **Ending**: great, okay or try-again, with a message.
+  **Test play** runs the story inside the editor. A story can't be saved with broken links, and a module can't be published if a story has a scene that can't be reached, a question with no correct answer, or no reachable ending.
+- **Student story journey (FR-014):** children play the story in the module's Story step. The server keeps their place after every step, so they **resume** where they left off. They can **retry** a question; after two wrong tries the right answer is shown so nobody gets stuck. **Score** = questions right on the first try ÷ questions met on their path. They can play again; the best score is kept. The Story step only counts as done once every open interactive story has reached an ending. Answers and feedback are never sent to the child's device; the server checks every move.
+- Each lesson has a fixed **uid** that stays the same across module versions, so a child's saved place survives a new publish (if the scene they were on was removed, they start the story again).
+- Parents see each story's best score on the child's page. The demo data includes "Ali at the pasar malam" in month 1 of each age group.
+
+**Deploying this update:** pull, `composer install`, `npm install && npm run build`, `php artisan migrate` (adds lesson uids and story progress), then `php artisan optimize:clear && php artisan config:cache && php artisan route:cache`.
+
 ## How the flow works
 
 1. **Parent** registers → starts the 14-day free trial or picks a paid plan → pays (FPX) → adds children (each gets an access code).

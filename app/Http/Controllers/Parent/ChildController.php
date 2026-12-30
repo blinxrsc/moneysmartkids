@@ -103,6 +103,8 @@ class ChildController extends Controller
         $progress = $child->progress()->get()->keyBy('learning_module_id');
         $path = collect($journey->forChild($child->loadMissing('cohort')))->filter(fn ($e) => $e['module']);
         $entries = $path->keyBy(fn ($e) => $e['module']->id);
+        $storyLessons = \App\Models\Lesson::whereIn('learning_module_id', $entries->keys()->merge($progress->keys()))->where('audience', 'kid')->where('type', 'interactive')->get(['uid', 'title', 'learning_module_id'])->groupBy('learning_module_id');
+        $storyProgress = \App\Models\StoryProgress::where('child_id', $child->id)->get()->keyBy('lesson_uid');
         $parentNotes = \App\Models\Lesson::whereIn('learning_module_id', $entries->keys())->where('audience', 'parent')->orderBy('week')->orderBy('sort')->get()->groupBy('learning_module_id');
 
         return Inertia::render('Parent/ChildDetail', [
@@ -113,6 +115,8 @@ class ChildController extends Controller
                 ->get()->sortBy(fn ($m) => $entries->has($m->id) ? $m->sequence : 100 + $m->number)->values()->map(fn ($m) => [
                 'id' => $m->id, 'number' => $m->number, 'title' => $m->title, 'emoji' => $m->emoji, 'bonus_points' => $m->bonus_points,
                 'tier' => $m->tier, 'mission' => $m->mission, 'week_notes' => $m->week_notes,
+                'stories' => ($storyLessons[$m->id] ?? collect())->map(fn ($l) => ['title' => $l->title, 'completed' => (bool) $storyProgress->get($l->uid)?->completed_at,
+                    'best_score' => $storyProgress->get($l->uid)?->best_score, 'plays' => $storyProgress->get($l->uid)?->plays])->values(),
                 'journey' => ($e = $entries->get($m->id)) ? ['sequence' => $e['sequence'], 'starts_on' => $e['starts_on'], 'ends_on' => $e['ends_on'], 'status' => $e['status'], 'current_week' => $e['current_week'],
                     'weeks' => array_values(array_map(fn ($w) => collect($w)->only(['week', 'title', 'mode', 'emoji', 'starts_on', 'open'])->all(), $e['weeks']))] : null,
                 'parent_notes' => ($e && collect($e['weeks'])->contains('open', true)) ? ($parentNotes[$m->id] ?? collect())->filter(fn ($l) => $e['weeks'][$l->week]['open'])->values()->map->only(['id', 'week', 'title', 'type', 'body', 'media']) : [],

@@ -61,6 +61,7 @@ export default function ChildDetail({ child, modules, chores, transactions, lock
                             <div key={m.id} className={`rounded-2xl p-4 ${p?.completed ? 'bg-emerald-50' : j?.status === 'current' ? 'bg-amber-50' : 'bg-slate-50'}`}>
                                 <div className="font-bold">{m.emoji} {j ? `Month ${j.sequence}` : 'Extra'} · {m.title}</div>
                                 {j && <div className="text-xs text-slate-500">{j.status === 'upcoming' ? `Opens ${date(j.starts_on)}` : j.status === 'held' ? 'On hold by HQ' : `${date(j.starts_on)} – ${date(j.ends_on)}`}</div>}
+                                {m.stories?.map((st) => <div key={st.title} className="mt-1 text-xs font-bold text-violet-700">📖 {st.title}: {st.completed ? `best ${st.best_score}%${st.plays > 1 ? ` · played ${st.plays}×` : ''}` : 'not finished yet'}</div>)}
                                 <div className="mt-2 flex gap-1">
                                     {['Story', 'Game', 'Quiz'].map((s, i) => <span key={s} className={`chip ${steps[i] ? 'bg-emerald-200 text-emerald-800' : 'bg-white text-slate-400'}`}>{steps[i] ? '✓' : '○'} {s}</span>)}
                                 </div>

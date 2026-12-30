@@ -29,6 +29,9 @@ class ModuleSeeder extends Seeder
             $objectives = implode(' ', array_map(fn ($o) => '• '.$o, $data['objectives']));
             $module->lessons()->create(['week' => 1, 'audience' => 'teacher', 'type' => 'story', 'sort' => 100, 'title' => 'Week 1 class plan (sample)',
                 'body' => "Objectives: {$objectives}\nWarm-up 15 min · hands-on activity 45 min · worksheet 20 min · share-back 10 min. Replace this with the real teacher guide PDF."]);
+            if ($data['sequence'] === 1) {
+                $module->lessons()->create(['week' => 2, 'audience' => 'kid', 'type' => 'interactive', 'sort' => 50, 'title' => 'Ali at the pasar malam (interactive)', 'story' => self::sampleStory()]);
+            }
             $module->lessons()->create(['week' => 2, 'audience' => 'parent', 'type' => 'story', 'sort' => 101, 'title' => 'Tip for parents',
                 'body' => "This month your child is learning \"{$data['title']}\". Ask them to tell you the story, then help with the home mission: {$data['mission']}"]);
             $module->questions()->delete();
@@ -281,6 +284,28 @@ class ModuleSeeder extends Seeder
                     ['Who should you tell if something feels wrong online?', ['Nobody', 'A parent or trusted adult', 'The stranger'], 1, 'Always tell a trusted adult.'],
                     ['Which is safe to share with a stranger online?', ['Your PIN', 'Your home address', 'None of these'], 2, 'Keep personal info private.'],
                 ],
+            ],
+        ];
+    }
+
+    /** Demo interactive story (URS FR-013): narration, two questions, a branch and two endings. */
+    public static function sampleStory(): array
+    {
+        return [
+            'characters' => [['id' => 'mubin', 'name' => 'Mubin', 'emoji' => '🐷'], ['id' => 'ali', 'name' => 'Ali', 'emoji' => '👦'], ['id' => 'makcik', 'name' => 'Mak Cik Siti', 'emoji' => '👵']],
+            'start' => 's1',
+            'scenes' => [
+                ['id' => 's1', 'kind' => 'narration', 'character' => 'mubin', 'background' => '🏮', 'title' => 'Saturday night', 'text' => 'It\'s Saturday night at the pasar malam! Ali has RM5 from his Duit Raya.', 'next' => 's2'],
+                ['id' => 's2', 'kind' => 'narration', 'character' => 'ali', 'background' => '🍢', 'text' => 'Wow, so many snacks! I want everything!', 'next' => 'q1'],
+                ['id' => 'q1', 'kind' => 'question', 'character' => 'mubin', 'text' => 'Ali buys apple juice for RM2 and a kuih for RM1. How much does he have left from RM5?', 'next' => 'c1',
+                    'options' => [['text' => 'RM2', 'correct' => true, 'feedback' => 'Yes! 5 − 2 − 1 = 2.'], ['text' => 'RM3', 'correct' => false, 'feedback' => 'Remember to take away both things.'], ['text' => 'RM1', 'correct' => false, 'feedback' => 'Count again: 5 − 2 − 1.']]],
+                ['id' => 'c1', 'kind' => 'choice', 'character' => 'mubin', 'background' => '🚗', 'text' => 'Ali sees a toy car for RM2. What should he do with his last RM2?',
+                    'choices' => [['text' => 'Buy the toy car now', 'feedback' => 'Fun today, but nothing left for later…', 'next' => 'end_spend'], ['text' => 'Save it in his tabung', 'feedback' => 'Great saving! 🐷', 'next' => 's3']]],
+                ['id' => 's3', 'kind' => 'narration', 'character' => 'makcik', 'background' => '🏺', 'text' => 'Clever boy! If you save again next week, you\'ll have RM4.', 'next' => 'q2'],
+                ['id' => 'q2', 'kind' => 'question', 'character' => 'mubin', 'text' => 'If Ali saves RM2 every week, how much will he have after 3 weeks?', 'next' => 'end_good',
+                    'options' => [['text' => 'RM6', 'correct' => true, 'feedback' => 'Correct! 2 + 2 + 2 = 6.'], ['text' => 'RM5', 'correct' => false, 'feedback' => 'Add RM2 three times.'], ['text' => 'RM8', 'correct' => false, 'feedback' => 'That\'s 4 weeks. Try 3.']]],
+                ['id' => 'end_good', 'kind' => 'end', 'outcome' => 'good', 'title' => 'Super Saver!', 'text' => 'Ali\'s tabung is growing. Saving a little every week adds up!'],
+                ['id' => 'end_spend', 'kind' => 'end', 'outcome' => 'retry', 'title' => 'All spent', 'text' => 'The toy was fun, but Ali has nothing left for later. Play again and try saving!'],
             ],
         ];
     }

@@ -15,7 +15,7 @@ final class ModuleContent
     public const FIELDS = ['title', 'emoji', 'color', 'summary', 'objectives', 'mission', 'bonus_points', 'age_min', 'age_max', 'duration_weeks',
         'thumbnail_path', 'teacher_activity', 'parent_activity', 'kid_activity', 'week_notes', 'game_key', 'game_config'];
 
-    public const TYPES = ['story' => 'Story text', 'video' => 'Video', 'image' => 'Image', 'pdf' => 'PDF'];
+    public const TYPES = ['story' => 'Story text', 'interactive' => 'Interactive story', 'video' => 'Video', 'image' => 'Image', 'pdf' => 'PDF'];
 
     public const COLORS = ['brand', 'sky', 'coin', 'grape', 'leaf', 'coral'];
 
@@ -44,6 +44,8 @@ final class ModuleContent
             'content.game_key' => 'required|string|in:'.implode(',', array_keys(self::games())),
             'content.game_config' => 'nullable|array',
             'content.lessons' => 'nullable|array|max:40',
+            'content.lessons.*.uid' => 'nullable|uuid',
+            'content.lessons.*.story' => 'nullable|array',
             'content.lessons.*.week' => 'required|integer|between:1,4',
             'content.lessons.*.audience' => 'required|in:'.implode(',', array_keys(Lesson::AUDIENCES)),
             'content.lessons.*.title' => 'required|string|max:120',
@@ -73,6 +75,8 @@ final class ModuleContent
         $out['duration_weeks'] = (int) ($c['duration_weeks'] ?? 4);
         $out['color'] = $c['color'] ?? 'brand';
         $out['lessons'] = array_values(array_map(fn ($l) => [
+            'uid' => isset($l['uid']) && \Illuminate\Support\Str::isUuid($l['uid']) ? $l['uid'] : (string) \Illuminate\Support\Str::uuid(),
+            'story' => ($l['type'] ?? null) === 'interactive' ? self::cleanStory($l['story'] ?? Story::starter()) : null,
             'week' => (int) $l['week'], 'audience' => $l['audience'], 'title' => trim($l['title']), 'type' => $l['type'],
             'body' => $l['body'] ?? null, 'media_path' => $l['media_path'] ?? null, 'media_url' => ! empty($l['media_path']) ? null : ($l['media_url'] ?? null),
         ], $c['lessons'] ?? []));
@@ -80,6 +84,41 @@ final class ModuleContent
             'question' => trim($q['question']), 'options' => array_values(array_map('trim', $q['options'])),
             'correct_index' => (int) $q['correct_index'], 'explanation' => $q['explanation'] ?? null,
         ], $c['questions'] ?? []));
+
+        return $out;
+    }
+
+    /** Normalises flags and drops unknown keys; the shape itself is checked by Story::structureErrors(). */
+    private static function cleanStory(array $story): array
+    {
+        $str = fn ($v) => is_scalar($v) ? trim((string) $v) : '';
+
+        return [
+            'characters' => array_values(array_map(fn ($c) => ['id' => $str($c['id'] ?? ''), 'name' => $str($c['name'] ?? ''), 'emoji' => $str($c['emoji'] ?? '')], $story['characters'] ?? [])),
+            'start' => $str($story['start'] ?? ''),
+            'scenes' => array_values(array_map(fn ($s) => array_filter([
+                'id' => $str($s['id'] ?? ''), 'kind' => $str($s['kind'] ?? 'narration'), 'title' => $str($s['title'] ?? '') ?: null,
+                'character' => $str($s['character'] ?? '') ?: null, 'text' => $str($s['text'] ?? ''), 'background' => $str($s['background'] ?? '') ?: null,
+                'image_path' => $str($s['image_path'] ?? '') ?: null, 'audio_path' => $str($s['audio_path'] ?? '') ?: null,
+                'next' => $str($s['next'] ?? '') ?: null,
+                'outcome' => ($s['kind'] ?? null) === 'end' ? ($str($s['outcome'] ?? '') ?: 'good') : null,
+                'options' => ($s['kind'] ?? null) === 'question' ? array_values(array_map(fn ($o) => ['text' => $str($o['text'] ?? ''), 'correct' => filter_var($o['correct'] ?? false, FILTER_VALIDATE_BOOL), 'feedback' => $str($o['feedback'] ?? '')], $s['options'] ?? [])) : null,
+                'choices' => ($s['kind'] ?? null) === 'choice' ? array_values(array_map(fn ($c) => ['text' => $str($c['text'] ?? ''), 'feedback' => $str($c['feedback'] ?? ''), 'next' => $str($c['next'] ?? '') ?: null], $s['choices'] ?? [])) : null,
+            ], fn ($v) => $v !== null), is_array($story['scenes'] ?? null) ? $story['scenes'] : [])),
+        ];
+    }
+
+    /** Shape errors in interactive stories, keyed for the form. */
+    public static function storyErrors(array $content): array
+    {
+        $out = [];
+        foreach ($content['lessons'] ?? [] as $i => $l) {
+            if (($l['type'] ?? null) === 'interactive') {
+                foreach (Story::structureErrors($l['story'] ?? null) as $k => $msg) {
+                    $out["content.lessons.{$i}.story.{$k}"] = '"'.($l['title'] ?? 'Story').'": '.$msg;
+                }
+            }
+        }
 
         return $out;
     }
@@ -93,7 +132,7 @@ final class ModuleContent
         filled($c['summary'] ?? null) || $p[] = 'Add a short summary.';
         count($c['objectives'] ?? []) > 0 || $p[] = 'Add at least one learning objective.';
         filled($c['mission'] ?? null) || $p[] = 'Write the home action (mission) a parent can confirm.';
-        $kid->where('week', 2)->isNotEmpty() || $p[] = 'Add at least one Week 2 story lesson for children.';
+        $kid->where('week', 2)->isNotEmpty() || $p[] = 'Add at least one Week 2 story (text or interactive) for children.';
         collect($c['lessons'] ?? [])->where('audience', 'teacher')->where('week', 1)->isNotEmpty() || $p[] = 'Add the Week 1 teacher guide or class plan.';
         $questions = $c['questions'] ?? [];
         if (count($questions) < 3 || count($questions) > 5) {
@@ -106,6 +145,11 @@ final class ModuleContent
         }
         empty($c['game_config']) && $p[] = 'Fill in the game settings.';
         ($c['bonus_points'] ?? 0) > 0 || $p[] = 'Set the Bonus Points for finishing the module.';
+        foreach ($c['lessons'] ?? [] as $l) {
+            if ($l['type'] === 'interactive') {
+                array_push($p, ...Story::structureErrors($l['story'] ?? null) ?: Story::publishProblems($l['story'], $l['title']));
+            }
+        }
         foreach ($c['lessons'] ?? [] as $i => $l) {
             if (in_array($l['type'], ['video', 'image', 'pdf']) && ! ($l['media_path'] ?? null) && ! ($l['media_url'] ?? null)) {
                 $p[] = "Lesson \"{$l['title']}\" is a {$l['type']} but has no file or link.";
@@ -128,7 +172,7 @@ final class ModuleContent
 
         return self::clean([
             ...$m->only(self::FIELDS),
-            'lessons' => $m->lessons->map->only(['week', 'audience', 'title', 'type', 'body', 'media_path', 'media_url'])->all(),
+            'lessons' => $m->lessons->map->only(['uid', 'week', 'audience', 'title', 'type', 'body', 'story', 'media_path', 'media_url'])->all(),
             'questions' => $m->questions->sortBy('sort')->map->only(['question', 'options', 'correct_index', 'explanation'])->values()->all(),
         ]);
     }
