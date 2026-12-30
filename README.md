@@ -143,6 +143,19 @@ Built against the URS (FR-009, FR-010).
 
 **Deploying this update:** pull, `composer install`, `npm install && npm run build`, `php artisan migrate`, then `php artisan optimize:clear && php artisan config:cache && php artisan route:cache`. Do **not** run `ModuleSeeder` on the live server: it replaces each module's lessons with the sample ones. After deploying, set each live cohort's first class day, check its Journey page, and add modules for the months that are still empty.
 
+## MSK LMS 2027 — Module 5: Module Builder & Versioning
+
+Built against the URS (FR-011, FR-012).
+
+- **Module builder** (Admin → Modules & content → *Open builder*): tabs for **About** (title, emoji, colour, thumbnail, summary, objectives, ages, duration, Bonus Points, kid / parent / teacher activity, home mission), **Weeks 1–4** (a plan per week and content slots for child, parent and teacher: story text, video, image or PDF, uploaded up to 200 MB or linked, e.g. YouTube Unlisted), **Quiz**, **Game**, **Preview** (what a child, parent or teacher sees each week) and **Versions**.
+- **Spreadsheet import:** the quiz takes an `.xlsx` or `.csv` sheet with the headings *Question, Option A–D, Correct (A–D, 1–4 or the option text), Explanation*. Each list in a game's settings (coins, shop items, swipe cards, events…) can be imported the same way. Every table has a download button that gives a ready-made template. Files are read in the browser; the server checks the result when the draft is saved.
+- **Versioning (FR-012):** children always see the live, published version. Editing starts a **draft**; drafts move **Draft → In review → Published**, and a newer publish marks the previous one *Earlier version*. Nothing published is overwritten, every version is kept, and any earlier version can be restored into a new draft. Children's progress stays linked to the module, and each completion records the version the child finished. **Archive** takes a module off every journey without losing history.
+- **Publishing checklist:** a version can only be sent for review or published once it has a title, summary, objective, home mission, a Week 2 story for children, a Week 1 teacher guide, 3–5 quiz questions, game settings, Bonus Points, and a file or link for every video / image / PDF item.
+- **Content managers** (new `content` role): HQ adds them at the bottom of Modules & content; they get a temporary password and see only the module pages. They create modules and drafts and send them for review; **only HQ** publishes, returns a version with a comment, archives, or changes a module's age group and month on the journey.
+- Uploads are stored per module (`storage/app/public/modules/{id}/`) and are never deleted by edits, since earlier versions may still use them.
+
+**Deploying this update:** pull, `composer install`, `npm install && npm run build` (adds the `read-excel-file` package), `php artisan migrate` (gives every existing module its version 1 from today's content), then `php artisan optimize:clear && php artisan config:cache && php artisan route:cache`. Make sure `php artisan storage:link` has been run once so uploaded files are reachable.
+
 ## How the flow works
 
 1. **Parent** registers → starts the 14-day free trial or picks a paid plan → pays (FPX) → adds children (each gets an access code).

@@ -69,6 +69,7 @@ class User extends Authenticatable
             self::ADMIN => 'admin.dashboard',
             self::LICENSEE => 'centre.dashboard',
             self::TEACHER, self::TRAINER => 'teacher.dashboard',
+            self::CONTENT => 'admin.modules',
             default => 'parent.dashboard',
         };
     }

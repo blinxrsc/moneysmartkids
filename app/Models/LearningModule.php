@@ -36,6 +36,28 @@ class LearningModule extends Model
 
     public const GAME_WEEK = 4;
 
+    public const STATUSES = ['draft' => 'Draft (never published)', 'published' => 'Published', 'archived' => 'Archived'];
+
+    public function progress(): HasMany
+    {
+        return $this->hasMany(ModuleProgress::class);
+    }
+
+    public function versions(): HasMany
+    {
+        return $this->hasMany(ModuleVersion::class);
+    }
+
+    public function publishedVersion(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(ModuleVersion::class, 'published_version_id');
+    }
+
+    public function thumbnailUrl(): ?string
+    {
+        return $this->thumbnail_path ? \Illuminate\Support\Facades\Storage::disk('public')->url($this->thumbnail_path) : null;
+    }
+
     public function lessons(): HasMany
     {
         return $this->hasMany(Lesson::class)->orderBy('sort');
