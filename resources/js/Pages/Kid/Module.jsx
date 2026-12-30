@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import StoryPlayer, { serverDriver } from '../../Components/StoryPlayer';
 import { Link, router, usePage } from '@inertiajs/react';
 import { AnimatePresence, motion } from 'framer-motion';
 import KidLayout from '../../Layouts/KidLayout';
@@ -35,10 +36,26 @@ function Locked({ week }) {
     );
 }
 
-function Lesson({ lessons, onDone }) {
+function Lesson({ lessons, onDone, moduleId }) {
     const [i, setI] = useState(0);
+    const [finished, setFinished] = useState(() => Object.fromEntries(lessons.filter((x) => x.storyState?.completed).map((x) => [x.uid, true])));
     const l = lessons[i];
     if (!l) return <button className="btn-primary" onClick={onDone}>Next ➡</button>;
+    const blocked = l.type === 'interactive' && l.story && !finished[l.uid];
+    if (l.type === 'interactive' && l.story) {
+        return (
+            <div>
+                <div className="mb-2 font-display text-2xl font-extrabold text-sky-600">{l.title}</div>
+                <StoryPlayer key={l.uid} story={l.story} initialState={l.storyState} driver={serverDriver(moduleId, l.uid)} onComplete={() => setFinished((f) => ({ ...f, [l.uid]: true }))} />
+                <div className="mt-6 flex items-center justify-between">
+                    <button className="btn-ghost btn-sm" disabled={i === 0} onClick={() => setI(i - 1)}>⬅ Back</button>
+                    <div className="flex gap-2">{lessons.map((_, k) => <span key={k} className={`h-3 w-3 rounded-full ${k === i ? 'bg-sky-500' : 'bg-slate-200'}`} />)}</div>
+                    {blocked ? <span className="text-sm font-bold text-slate-500">Finish the story to carry on 📖</span>
+                        : i < lessons.length - 1 ? <button className="btn-sky btn-sm" onClick={() => setI(i + 1)}>Next ➡</button> : <button className="btn-primary btn-sm" onClick={onDone}>I've got it! ✅</button>}
+                </div>
+            </div>
+        );
+    }
     const isYoutube = l.media && /youtube\.com|youtu\.be/.test(l.media);
     const embed = isYoutube ? l.media.replace('watch?v=', 'embed/').replace('youtu.be/', 'www.youtube.com/embed/') : null;
     return (
@@ -168,7 +185,7 @@ export default function Module({ module, progress, weeks, currentWeek, storyOpen
             <AnimatePresence mode="wait">
                 <motion.div key={step + playing} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }}>
                     {!isOpen(step) && <Locked week={weekOf(STEPS.find((x) => x[0] === step)[3])} />}
-                    {isOpen(step) && step === 'lesson' && <Lesson lessons={module.lessons} onDone={finishLesson} />}
+                    {isOpen(step) && step === 'lesson' && <Lesson lessons={module.lessons} onDone={finishLesson} moduleId={module.id} />}
                     {isOpen(step) && step === 'game' && (
                         <div className="rounded-[2rem] bg-white/90 p-5 shadow-soft">
                             {playing && Game ? <Game config={module.game_config || {}} onFinish={finishGame} /> : (

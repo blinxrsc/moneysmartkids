@@ -5,6 +5,7 @@ import AdminLayout from '../../Layouts/AdminLayout';
 import { day } from '../../Components/staff';
 import { Modal } from '../../Components/ui';
 import { coerce, downloadCsv, QUIZ_HEADER, quizFromRows, readTable, rowsToObjects } from '../../Components/sheets';
+import StoryPlayer, { previewDriver } from '../../Components/StoryPlayer';
 
 const VSTATUS = { draft: 'bg-slate-100 text-slate-700', review: 'bg-amber-100 text-amber-800', published: 'bg-emerald-100 text-emerald-700', superseded: 'bg-slate-100 text-slate-500', discarded: 'bg-rose-50 text-rose-500' };
 const TABS = [['about', '📝 About'], ['weeks', '🗓️ Weeks 1–4'], ['quiz', '🧠 Quiz'], ['game', '🎮 Game'], ['preview', '👀 Preview'], ['versions', '🕘 Versions']];
@@ -79,21 +80,184 @@ function About({ c, set, readOnly, moduleId, storageUrl, colors, errors }) {
     );
 }
 
+
+/* ---------- Interactive story editor (URS FR-013) ---------- */
+const KIND_META = { narration: ['💬', 'Narration'], question: ['❓', 'Question'], choice: ['🔀', 'Choice (branch)'], end: ['🏁', 'Ending'] };
+const STARTER = {
+    characters: [{ id: 'mubin', name: 'Mubin', emoji: '🐷' }], start: 's1',
+    scenes: [
+        { id: 's1', kind: 'narration', character: 'mubin', background: '🏫', text: 'Hi! Today we have a money adventure…', next: 's2' },
+        { id: 's2', kind: 'end', outcome: 'good', title: 'The end', text: 'Well done!' },
+    ],
+};
+const slug = (t) => t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'c';
+const toUrl = (storageUrl) => (p) => (p ? `${storageUrl}/${p}` : null);
+
+function Media({ label, accept, value, onChange, moduleId, storageUrl }) {
+    const { upload, progress, error } = useUpload(moduleId);
+    return (
+        <div className="text-sm">
+            <span className="font-bold text-slate-600">{label}: </span>
+            {value ? <><a className="font-bold text-sky-600" href={`${storageUrl}/${value}`} target="_blank" rel="noreferrer">{value.split('/').pop()}</a> <button className="text-rose-500" onClick={() => onChange(null)}>✕</button></>
+                : <input type="file" accept={accept} className="text-xs" onChange={async (e) => { const f = e.target.files[0]; if (!f) return; const r = await upload(f); if (r) onChange(r.path); e.target.value = ''; }} />}
+            {progress !== null && <span className="ml-1 font-bold text-sky-600">{progress}%</span>}
+            {error && <span className="ml-1 font-bold text-rose-500">{error}</span>}
+        </div>
+    );
+}
+
+function SceneCard({ sc, n, story, setScene, remove, makeStart, moduleId, storageUrl }) {
+    const [open, setOpen] = useState(n === 0);
+    const ids = story.scenes.map((x) => x.id).filter((id) => id !== sc.id);
+    const target = (value, onChange) => (
+        <select className="input py-1.5 text-sm" value={value ?? ''} onChange={(e) => onChange(e.target.value || null)}>
+            <option value="">— choose the next scene —</option>
+            {ids.map((id) => { const t = story.scenes.find((x) => x.id === id); return <option key={id} value={id}>{KIND_META[t.kind][0]} {id}{t.title ? ` · ${t.title}` : ''}</option>; })}
+        </select>
+    );
+    const [emoji, kindLabel] = KIND_META[sc.kind];
+    const missing = (['narration', 'question'].includes(sc.kind) && !sc.next) || (sc.kind === 'choice' && (sc.choices ?? []).some((c) => !c.next));
+    return (
+        <li className={`rounded-2xl border-2 bg-white ${missing ? 'border-amber-200' : 'border-slate-100'}`}>
+            <button type="button" className="flex w-full items-center gap-2 p-3 text-left" onClick={() => setOpen(!open)}>
+                <span className="text-xl">{emoji}</span>
+                <b className="font-mono text-sm">{sc.id}</b>
+                {story.start === sc.id && <span className="chip bg-sky-100 text-sky-700">Start</span>}
+                <span className="flex-1 truncate text-sm text-slate-600">{sc.title || sc.text}</span>
+                {missing && <span className="chip bg-amber-100 text-amber-800">needs a next scene</span>}
+                <span className="text-slate-400">{open ? '▲' : '▼'}</span>
+            </button>
+            {open && (
+                <div className="grid gap-3 border-t p-3 md:grid-cols-2">
+                    <div className="grid grid-cols-3 gap-2 md:col-span-2">
+                        <Field label="Kind"><select className="input py-1.5" value={sc.kind} onChange={(e) => {
+                            const kind = e.target.value;
+                            setScene({ kind, options: kind === 'question' ? (sc.options ?? [{ text: '', correct: true, feedback: '' }, { text: '', correct: false, feedback: '' }]) : undefined, choices: kind === 'choice' ? (sc.choices ?? [{ text: '', feedback: '', next: null }, { text: '', feedback: '', next: null }]) : undefined, outcome: kind === 'end' ? (sc.outcome ?? 'good') : undefined });
+                        }}>{Object.entries(KIND_META).map(([k, [e, l]]) => <option key={k} value={k}>{e} {l}</option>)}</select></Field>
+                        <Field label="Character"><select className="input py-1.5" value={sc.character ?? ''} onChange={(e) => setScene({ character: e.target.value || null })}><option value="">Narrator</option>{story.characters.map((c) => <option key={c.id} value={c.id}>{c.emoji} {c.name}</option>)}</select></Field>
+                        <Field label="Scene emoji"><input className="input py-1.5" maxLength={8} placeholder="none" value={sc.background ?? ''} onChange={(e) => setScene({ background: e.target.value })} /></Field>
+                    </div>
+                    <Field label="Title (optional)"><input className="input py-1.5" maxLength={80} value={sc.title ?? ''} onChange={(e) => setScene({ title: e.target.value })} /></Field>
+                    <div className="space-y-1 pt-5">
+                        <Media label="Picture" accept="image/png,image/jpeg,image/webp" value={sc.image_path} onChange={(v) => setScene({ image_path: v })} moduleId={moduleId} storageUrl={storageUrl} />
+                        <Media label="Narration audio" accept="audio/mpeg,audio/mp4,.mp3,.m4a" value={sc.audio_path} onChange={(v) => setScene({ audio_path: v })} moduleId={moduleId} storageUrl={storageUrl} />
+                    </div>
+                    <div className="md:col-span-2"><Field label={sc.kind === 'question' ? 'Question' : sc.kind === 'end' ? 'Ending message' : 'Narration (what the character says)'}><textarea className="input" rows="2" maxLength={600} value={sc.text ?? ''} onChange={(e) => setScene({ text: e.target.value })} /></Field></div>
+
+                    {sc.kind === 'question' && (
+                        <div className="space-y-2 md:col-span-2">
+                            <div className="label">Answers (tick the right one, add feedback for each)</div>
+                            {(sc.options ?? []).map((o, i) => (
+                                <div key={i} className="grid items-center gap-2 sm:grid-cols-[auto,1fr,1fr,auto]">
+                                    <input type="checkbox" className="h-5 w-5 accent-emerald-500" checked={!!o.correct} onChange={(e) => setScene({ options: sc.options.map((x, k) => (k === i ? { ...x, correct: e.target.checked } : x)) })} title="Correct" />
+                                    <input className="input py-1.5" placeholder={`Answer ${i + 1}`} maxLength={120} value={o.text} onChange={(e) => setScene({ options: sc.options.map((x, k) => (k === i ? { ...x, text: e.target.value } : x)) })} />
+                                    <input className="input py-1.5" placeholder="Feedback after choosing it" maxLength={200} value={o.feedback ?? ''} onChange={(e) => setScene({ options: sc.options.map((x, k) => (k === i ? { ...x, feedback: e.target.value } : x)) })} />
+                                    {sc.options.length > 2 ? <button className="text-rose-500" onClick={() => setScene({ options: sc.options.filter((_, k) => k !== i) })}>✕</button> : <span />}
+                                </div>
+                            ))}
+                            {(sc.options ?? []).length < 4 && <button className="text-sm font-bold text-sky-600" onClick={() => setScene({ options: [...sc.options, { text: '', correct: false, feedback: '' }] })}>+ answer</button>}
+                            <p className="text-xs text-slate-500">Children can retry. They score only if right the first time; after two wrong tries the answer is shown.</p>
+                        </div>
+                    )}
+                    {sc.kind === 'choice' && (
+                        <div className="space-y-2 md:col-span-2">
+                            <div className="label">Choices (each leads to its own scene)</div>
+                            {(sc.choices ?? []).map((c, i) => (
+                                <div key={i} className="grid items-center gap-2 sm:grid-cols-[1fr,1fr,1fr,auto]">
+                                    <input className="input py-1.5" placeholder={`Choice ${i + 1}`} maxLength={120} value={c.text} onChange={(e) => setScene({ choices: sc.choices.map((x, k) => (k === i ? { ...x, text: e.target.value } : x)) })} />
+                                    <input className="input py-1.5" placeholder="Feedback (optional)" maxLength={200} value={c.feedback ?? ''} onChange={(e) => setScene({ choices: sc.choices.map((x, k) => (k === i ? { ...x, feedback: e.target.value } : x)) })} />
+                                    {target(c.next, (v) => setScene({ choices: sc.choices.map((x, k) => (k === i ? { ...x, next: v } : x)) }))}
+                                    {sc.choices.length > 2 ? <button className="text-rose-500" onClick={() => setScene({ choices: sc.choices.filter((_, k) => k !== i) })}>✕</button> : <span />}
+                                </div>
+                            ))}
+                            {(sc.choices ?? []).length < 3 && <button className="text-sm font-bold text-sky-600" onClick={() => setScene({ choices: [...sc.choices, { text: '', feedback: '', next: null }] })}>+ choice</button>}
+                        </div>
+                    )}
+                    {['narration', 'question'].includes(sc.kind) && <Field label="Then go to">{target(sc.next, (v) => setScene({ next: v }))}</Field>}
+                    {sc.kind === 'end' && <Field label="Ending type"><select className="input py-1.5" value={sc.outcome ?? 'good'} onChange={(e) => setScene({ outcome: e.target.value })}><option value="good">🏆 Great ending</option><option value="okay">🙂 Okay ending</option><option value="retry">🔁 Try-again ending</option></select></Field>}
+                    <div className="flex items-end justify-end gap-3 text-sm font-bold md:col-span-2">
+                        {story.start !== sc.id && <button className="text-sky-600" onClick={makeStart}>Make this the first scene</button>}
+                        {story.scenes.length > 1 && <button className="text-rose-500" onClick={remove}>Delete scene</button>}
+                    </div>
+                </div>
+            )}
+        </li>
+    );
+}
+
+function StoryEditor({ story: given, onChange, moduleId, storageUrl }) {
+    const story = given?.scenes ? given : STARTER;
+    const [playing, setPlaying] = useState(0);
+    const put = (patch) => onChange({ ...story, ...patch });
+    const setScene = (id, patch) => put({ scenes: story.scenes.map((x) => (x.id === id ? Object.fromEntries(Object.entries({ ...x, ...patch }).filter(([, v]) => v !== undefined)) : x)) });
+    const nextId = () => { let n = story.scenes.length + 1; while (story.scenes.some((x) => x.id === `s${n}`)) n++; return `s${n}`; };
+    const addScene = (kind) => {
+        const id = nextId();
+        const base = { id, kind, text: '' };
+        put({ scenes: [...story.scenes, { ...base, ...(kind === 'question' ? { options: [{ text: '', correct: true, feedback: '' }, { text: '', correct: false, feedback: '' }] } : {}), ...(kind === 'choice' ? { choices: [{ text: '', feedback: '', next: null }, { text: '', feedback: '', next: null }] } : {}), ...(kind === 'end' ? { outcome: 'good', title: 'The end' } : {}) }] });
+    };
+    const removeScene = (id) => put({
+        scenes: story.scenes.filter((x) => x.id !== id).map((x) => ({ ...x, next: x.next === id ? null : x.next, choices: x.choices?.map((c) => (c.next === id ? { ...c, next: null } : c)) })),
+        start: story.start === id ? story.scenes.find((x) => x.id !== id)?.id : story.start,
+    });
+    const kidStory = { ...story, scenes: story.scenes.map((x) => ({ ...x, image: toUrl(storageUrl)(x.image_path), audio: toUrl(storageUrl)(x.audio_path) })) };
+
+    return (
+        <div className="space-y-4 rounded-2xl bg-violet-50 p-4 md:col-span-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="font-display text-lg font-extrabold">📖 Interactive story</h4>
+                <button type="button" className="btn-sky btn-sm" onClick={() => setPlaying((p) => (p ? 0 : 1))}>{playing ? 'Close test play' : '▶ Test play'}</button>
+            </div>
+            {playing > 0 && (
+                <div>
+                    <StoryPlayer key={playing} story={kidStory} initialState={null} driver={previewDriver(kidStory)} compact />
+                    <button type="button" className="mt-2 text-sm font-bold text-sky-600" onClick={() => setPlaying((p) => p + 1)}>↺ Restart test</button>
+                </div>
+            )}
+            <div>
+                <div className="label">Characters</div>
+                <div className="flex flex-wrap gap-2">
+                    {story.characters.map((c, i) => (
+                        <span key={c.id} className="flex items-center gap-1 rounded-xl bg-white p-1">
+                            <input className="w-12 rounded-lg border px-1 text-center" maxLength={8} value={c.emoji} onChange={(e) => put({ characters: story.characters.map((x, k) => (k === i ? { ...x, emoji: e.target.value } : x)) })} />
+                            <input className="w-28 rounded-lg border px-2" maxLength={40} value={c.name} onChange={(e) => put({ characters: story.characters.map((x, k) => (k === i ? { ...x, name: e.target.value } : x)) })} />
+                            {story.characters.length > 1 && <button className="px-1 text-rose-500" onClick={() => put({ characters: story.characters.filter((_, k) => k !== i), scenes: story.scenes.map((x) => (x.character === c.id ? { ...x, character: null } : x)) })}>✕</button>}
+                        </span>
+                    ))}
+                    {story.characters.length < 8 && <button className="btn-ghost btn-sm" onClick={() => {
+                        let id = 'friend', n = 2; while (story.characters.some((x) => x.id === id)) id = `friend-${n++}`;
+                        put({ characters: [...story.characters, { id: slug(id), name: 'Friend', emoji: '🧒' }] });
+                    }}>+ character</button>}
+                </div>
+            </div>
+            <div>
+                <div className="label">Scenes ({story.scenes.length}/40)</div>
+                <ol className="space-y-2">
+                    {story.scenes.map((sc, n) => <SceneCard key={sc.id} sc={sc} n={n} story={story} setScene={(patch) => setScene(sc.id, patch)} remove={() => removeScene(sc.id)} makeStart={() => put({ start: sc.id })} moduleId={moduleId} storageUrl={storageUrl} />)}
+                </ol>
+                {story.scenes.length < 40 && <div className="mt-2 flex flex-wrap gap-2">{Object.entries(KIND_META).map(([k, [e, l]]) => <button key={k} type="button" className="btn-ghost btn-sm" onClick={() => addScene(k)}>+ {e} {l}</button>)}</div>}
+            </div>
+        </div>
+    );
+}
+
 /* ---------- Weeks ---------- */
-function ItemForm({ initial, weeks, audiences, types, moduleId, onSave, onCancel }) {
+function ItemForm({ initial, weeks, audiences, types, moduleId, storageUrl, onSave, onCancel }) {
     const [it, setIt] = useState(initial);
     const { upload, progress, error } = useUpload(moduleId);
     const set = (patch) => setIt((x) => ({ ...x, ...patch }));
     const needsMedia = ['video', 'image', 'pdf'].includes(it.type);
+    const interactive = it.type === 'interactive';
     return (
         <div className="grid gap-3 rounded-2xl border-2 border-dashed border-sky-200 bg-white p-4 md:grid-cols-2">
             <Field label="Title"><input className="input" value={it.title} onChange={(e) => set({ title: e.target.value })} /></Field>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-[1fr,1.3fr,1.6fr] gap-2">
                 <Field label="Week"><select className="input" value={it.week} onChange={(e) => set({ week: Number(e.target.value) })}>{Object.keys(weeks).map((w) => <option key={w} value={w}>Week {w}</option>)}</select></Field>
                 <Field label="For"><select className="input" value={it.audience} onChange={(e) => set({ audience: e.target.value })}>{Object.entries(audiences).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
                 <Field label="Type"><select className="input" value={it.type} onChange={(e) => set({ type: e.target.value })}>{Object.entries(types).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
             </div>
-            <div className="md:col-span-2"><Field label={it.type === 'story' ? 'Story text (40–80 words per slide)' : 'Text shown with the file'}><textarea className="input" rows="3" value={it.body ?? ''} onChange={(e) => set({ body: e.target.value })} /></Field></div>
+            {!interactive && <div className="md:col-span-2"><Field label={it.type === 'story' ? 'Story text (40–80 words per slide)' : 'Text shown with the file'}><textarea className="input" rows="3" value={it.body ?? ''} onChange={(e) => set({ body: e.target.value })} /></Field></div>}
+            {interactive && <StoryEditor story={it.story} onChange={(story) => set({ story })} moduleId={moduleId} storageUrl={storageUrl} />}
             {needsMedia && (
                 <>
                     <Field label="Upload a file (video, image, PDF or audio; up to 200 MB)" error={error}>
@@ -105,7 +269,7 @@ function ItemForm({ initial, weeks, audiences, types, moduleId, onSave, onCancel
                 </>
             )}
             <div className="flex gap-2 md:col-span-2">
-                <button type="button" className="btn-sky btn-sm" disabled={!it.title.trim() || progress !== null} onClick={() => onSave(it)}>{initial._new ? 'Add' : 'Done'}</button>
+                <button type="button" className="btn-sky btn-sm" disabled={!it.title.trim() || progress !== null} onClick={() => onSave(interactive && !it.story ? { ...it, story: STARTER } : it)}>{initial._new ? 'Add' : 'Done'}</button>
                 <button type="button" className="btn-ghost btn-sm" onClick={onCancel}>Cancel</button>
             </div>
         </div>
@@ -138,13 +302,13 @@ function Weeks({ c, set, readOnly, weeks, audiences, types, moduleId, storageUrl
                             {items.map(([l, i]) => (
                                 <li key={i}>
                                     {editing?.index === i ? (
-                                        <ItemForm initial={l} weeks={weeks} audiences={audiences} types={types} moduleId={moduleId} onCancel={() => setEditing(null)}
+                                        <ItemForm initial={l} weeks={weeks} audiences={audiences} types={types} moduleId={moduleId} storageUrl={storageUrl} onCancel={() => setEditing(null)}
                                             onSave={(it) => { const { _name, ...clean } = it; update(lessons.map((x, k) => (k === i ? clean : x))); setEditing(null); }} />
                                     ) : (
                                         <div className="flex flex-wrap items-center gap-2 rounded-xl bg-white px-3 py-2">
                                             <span className="chip bg-sky-50 text-sky-700">{AUD_EMOJI[l.audience]} {audiences[l.audience]}</span>
                                             <b className="flex-1">{l.title}</b>
-                                            <span className="chip bg-slate-100">{types[l.type]}</span>
+                                            <span className="chip bg-slate-100">{types[l.type]}{l.type === 'interactive' && l.story ? ` · ${l.story.scenes.length} scenes` : ''}</span>
                                             {mediaUrl(l, storageUrl) && <a href={mediaUrl(l, storageUrl)} target="_blank" rel="noreferrer" className="text-sm font-bold text-sky-600">file ↗</a>}
                                             {!readOnly && (
                                                 <span className="flex gap-2 text-sm font-bold">
@@ -161,7 +325,7 @@ function Weeks({ c, set, readOnly, weeks, audiences, types, moduleId, storageUrl
                         </ul>
                         {!readOnly && (editing?.new && editing.week === week ? (
                             <div className="mt-2"><ItemForm initial={{ _new: true, week, audience: editing.audience, type: editing.audience === 'kid' && week === 2 ? 'story' : 'pdf', title: '', body: '', media_path: null, media_url: '' }}
-                                weeks={weeks} audiences={audiences} types={types} moduleId={moduleId} onCancel={() => setEditing(null)}
+                                weeks={weeks} audiences={audiences} types={types} moduleId={moduleId} storageUrl={storageUrl} onCancel={() => setEditing(null)}
                                 onSave={(it) => { const { _new, _name, ...clean } = it; update([...lessons, clean]); setEditing(null); }} /></div>
                         ) : (
                             <div className="mt-2 flex flex-wrap gap-2">
@@ -362,6 +526,7 @@ function Preview({ c, weeks, storageUrl }) {
                                 {l.type === 'video' && url && (embed ? <iframe className="mt-3 aspect-video w-full rounded-2xl" src={embed} allowFullScreen title={l.title} /> : <video className="mt-3 w-full rounded-2xl" src={url} controls />)}
                                 {l.type === 'image' && url && <img className="mt-3 max-h-80 rounded-2xl" src={url} alt={l.title} />}
                                 {l.type === 'pdf' && url && <a className="btn-ghost btn-sm mt-3 inline-block" href={url} target="_blank" rel="noreferrer">📄 Open PDF</a>}
+                                {l.type === 'interactive' && l.story && (() => { const ks = { ...l.story, scenes: l.story.scenes.map((x) => ({ ...x, image: toUrl(storageUrl)(x.image_path), audio: toUrl(storageUrl)(x.audio_path) })) }; return <div className="mt-3"><StoryPlayer story={ks} initialState={null} driver={previewDriver(ks)} compact /></div>; })()}
                             </div>
                         );
                     })}

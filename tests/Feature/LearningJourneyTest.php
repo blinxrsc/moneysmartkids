@@ -95,7 +95,7 @@ class LearningJourneyTest extends TestCase
         $this->asKid()->post(route('kid.module.game', $this->m1), ['score' => 90])->assertForbidden();
 
         $this->travelToMyt('2027-01-12 09:00');   // week 2: story & mission
-        $this->asKid()->get(route('kid.module', $this->m1->slug))->assertInertia(fn ($page) => $page->where('storyOpen', true)->where('playOpen', false)->has('module.lessons', 3));
+        $this->asKid()->get(route('kid.module', $this->m1->slug))->assertInertia(fn ($page) => $page->where('storyOpen', true)->where('playOpen', false)->has('module.lessons', 4));
         $this->asKid()->post(route('kid.module.lesson', $this->m1))->assertRedirect();
         $this->asKid()->post(route('kid.module.game', $this->m1), ['score' => 90])->assertForbidden();
 
@@ -107,7 +107,7 @@ class LearningJourneyTest extends TestCase
     public function test_children_never_receive_teacher_or_parent_materials(): void
     {
         $this->travelToMyt('2027-01-26 09:00');
-        $this->asKid()->get(route('kid.module', $this->m1->slug))->assertInertia(fn ($page) => $page->has('module.lessons', 3)
+        $this->asKid()->get(route('kid.module', $this->m1->slug))->assertInertia(fn ($page) => $page->has('module.lessons', 4)
             ->where('module.lessons', fn ($lessons) => collect($lessons)->every(fn ($l) => ! str_contains($l['title'], 'class plan') && ! str_contains($l['title'], 'Tip for parents'))));
     }
 

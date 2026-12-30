@@ -46,6 +46,10 @@ class RewardsFlowTest extends TestCase
     public function test_completing_a_module_pays_once_with_perfect_bonus(): void
     {
         $module = LearningModule::where('tier', 'little')->where('sequence', 1)->first();
+        // Month 1 has an interactive story, which must be finished before the lesson counts.
+        foreach ($module->lessons()->where('type', 'interactive')->get() as $story) {
+            \App\Models\StoryProgress::create(['child_id' => $this->child->id, 'learning_module_id' => $module->id, 'lesson_uid' => $story->uid, 'scene_id' => 'end_good', 'completed_at' => now()]);
+        }
         $this->withSession(['child_id' => $this->child->id]);
         $this->post(route('kid.module.lesson', $module))->assertRedirect();
         $this->post(route('kid.module.game', $module), ['score' => 80]);

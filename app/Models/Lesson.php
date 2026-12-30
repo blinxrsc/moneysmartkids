@@ -11,6 +11,13 @@ class Lesson extends Model
 
     protected $appends = ['media'];
 
+    protected $casts = ['story' => 'array'];
+
+    protected static function booted(): void
+    {
+        static::creating(fn (Lesson $l) => $l->uid ??= (string) \Illuminate\Support\Str::uuid());
+    }
+
     public const AUDIENCES = ['kid' => 'Child', 'parent' => 'Parent', 'teacher' => 'Teacher / trainer'];
 
     public function getMediaAttribute(): ?string

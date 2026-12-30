@@ -80,6 +80,7 @@ Route::middleware('kid')->prefix('kid')->name('kid.')->group(function () {
     Route::get('/', [LearnController::class, 'home'])->name('home');
     Route::get('/modules/{module:slug}', [LearnController::class, 'show'])->name('module');
     Route::post('/modules/{module}/lesson', [LearnController::class, 'lessonDone'])->name('module.lesson');
+    Route::post('/modules/{module}/stories/{uid}', [LearnController::class, 'storyStep'])->middleware('throttle:120,1')->name('module.story');
     Route::post('/modules/{module}/game', [LearnController::class, 'gameDone'])->name('module.game');
     Route::post('/modules/{module}/quiz', [LearnController::class, 'quiz'])->name('module.quiz');
     Route::post('/modules/{module}/mission', [LearnController::class, 'mission'])->name('module.mission');

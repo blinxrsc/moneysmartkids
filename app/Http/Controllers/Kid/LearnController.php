@@ -8,6 +8,7 @@ use App\Models\LearningModule;
 use App\Models\ModuleProgress;
 use App\Services\JourneyService;
 use App\Services\PointsService;
+use App\Services\StoryService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Inertia\Inertia;
@@ -83,7 +84,11 @@ class LearnController extends Controller
         return Inertia::render('Kid/Module', [
             'module' => [
                 ...$module->only(['id', 'number', 'slug', 'title', 'emoji', 'color', 'summary', 'objectives', 'game_key', 'game_config', 'mission', 'bonus_points']),
-                'lessons' => $module->lessons->filter(fn ($l) => $open($l->week))->values()->map->only(['id', 'week', 'title', 'type', 'body', 'media']),
+                'lessons' => $module->lessons->filter(fn ($l) => $open($l->week))->values()->map(fn ($l) => [
+                    ...$l->only(['id', 'uid', 'week', 'title', 'type', 'body', 'media']),
+                    'story' => $l->type === 'interactive' && $l->story ? \App\Support\Story::forKid($l->story) : null,
+                    'storyState' => $l->type === 'interactive' && $l->story ? app(StoryService::class)->state(app(StoryService::class)->progress($child, $l), $l->story) : null,
+                ]),
                 'questions' => $open(LearningModule::GAME_WEEK) ? $module->questions->map(fn ($q) => ['id' => $q->id, 'question' => $q->question, 'options' => $q->options]) : [],
                 'mission' => $open(LearningModule::MISSION_WEEK) ? $module->mission : null,
                 'game_key' => $open(LearningModule::GAME_WEEK) ? $module->game_key : null,
@@ -105,12 +110,30 @@ class LearnController extends Controller
     {
         $child = $this->child($request);
         $this->requireWeek($child, $module, $journey, LearningModule::MISSION_WEEK);
+        // FR-014: interactive stories that are open must be finished first.
+        $entry = $this->access($child, $module, $journey);
+        $stories = $module->lessons()->where('audience', 'kid')->where('type', 'interactive')->get()->filter(fn ($l) => $journey->isWeekOpen($entry, $l->week));
+        $done = \App\Models\StoryProgress::where('child_id', $child->id)->whereIn('lesson_uid', $stories->pluck('uid'))->whereNotNull('completed_at')->count();
+        if ($done < $stories->count()) {
+            return back()->with('success', 'Finish the story first! 📖');
+        }
         $p = $this->progressFor($child, $module);
         $p->lesson_done_at ??= now();
         $p->save();
         $points->touchStreak($child);
 
         return back();
+    }
+
+    /** One step in an interactive story. Returns JSON for the story player. */
+    public function storyStep(Request $request, LearningModule $module, string $uid, StoryService $stories, JourneyService $journey)
+    {
+        $data = $request->validate(['action' => 'required|in:next,answer,choose,restart', 'option' => 'nullable|integer|min:0|max:3']);
+        $child = $this->child($request);
+        $lesson = $module->lessons()->where('uid', $uid)->where('audience', 'kid')->where('type', 'interactive')->firstOrFail();
+        abort_unless($lesson->story && $journey->isWeekOpen($this->access($child, $module, $journey), $lesson->week), 403, 'This story has not opened yet.');
+
+        return response()->json($stories->step($child, $lesson, $data['action'], $data['option'] ?? null));
     }
 
     public function gameDone(Request $request, LearningModule $module, PointsService $points, JourneyService $journey)
