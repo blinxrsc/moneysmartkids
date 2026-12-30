@@ -6,7 +6,7 @@ use App\Models\Child;
 use Closure;
 use Illuminate\Http\Request;
 
-/** Kids sign in with their access code; the parent's subscription must be active. */
+/** Kids sign in with their access code; their own plan (or an older family plan) must be active. */
 class EnsureKid
 {
     public function handle(Request $request, Closure $next)
@@ -15,10 +15,10 @@ class EnsureKid
         if (! $child) {
             return redirect()->route('login', ['as' => 'kid']);
         }
-        if (! $child->parent->activeSubscription()) {
+        if (! $child->hasAccess()) {
             $request->session()->forget('child_id');
 
-            return redirect()->route('login', ['as' => 'kid'])->withErrors(['code' => 'Your family\'s subscription has ended. Ask your parent to renew it!']);
+            return redirect()->route('login', ['as' => 'kid'])->withErrors(['code' => 'Your learning plan isn\'t active right now. Ask your parent to check it!']);
         }
         $request->attributes->set('child', $child);
 

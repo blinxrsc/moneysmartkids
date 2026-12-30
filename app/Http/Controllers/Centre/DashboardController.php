@@ -25,6 +25,7 @@ class DashboardController extends Controller
                 'ssm_number' => $centre->ssm_number,
                 'address' => $centre->address,
                 'package_detail' => $centre->package?->only(['name', 'duration_months', 'max_students', 'description', 'features']),
+                'paying_students' => $centre->students()->with(['subscription', 'parent.subscription'])->get()->filter->hasAccess()->count(),
             ] : null,
             'fees' => $centre ? $centre->licenceFees()->latest()->get()->map->toUi() : [],
             'cohorts' => $centre ? $centre->cohorts()->withCount(['teachers', 'students'])->orderByDesc('intake_month')->limit(6)->get()

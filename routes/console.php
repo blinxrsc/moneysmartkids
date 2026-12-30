@@ -15,6 +15,12 @@ Artisan::command('msk:tick', function (PointsService $points) {
     $this->info("Matured {$matured} goal locks.");
 })->purpose('Mature goal locks and move finished cooling-off requests to parents');
 
+Artisan::command('msk:renew-subscriptions', function (\App\Services\RenewalService $renewals) {
+    $r = $renewals->run();
+    $this->info("Renewed {$r['renewed']}, failed {$r['failed']}, reminders sent {$r['reminded']}.");
+})->purpose('Charge saved cards for plans that are ending, and remind parents who pay by hand');
+
 // Needs a cron entry on the server: * * * * * php artisan schedule:run
 Schedule::command('msk:weekly-interest')->weeklyOn(1, '00:05')->timezone('Asia/Kuala_Lumpur');
 Schedule::command('msk:tick')->hourly();
+Schedule::command('msk:renew-subscriptions')->dailyAt('09:00')->timezone('Asia/Kuala_Lumpur')->withoutOverlapping();

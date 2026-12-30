@@ -51,6 +51,28 @@ class Child extends Model
         return $code;
     }
 
+    public function subscription(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(Subscription::class);
+    }
+
+    /** The plan that gives this child access: their own, or an older family-wide plan of the parent. */
+    public function accessSubscription(): ?Subscription
+    {
+        $own = $this->subscription;
+        if ($own && $own->grantsAccess()) {
+            return $own;
+        }
+
+        return $this->parent?->activeSubscription();
+    }
+
+    /** URS FR-008: learning is open while the child's plan is paid, on trial or in its grace period. */
+    public function hasAccess(): bool
+    {
+        return $this->accessSubscription() !== null;
+    }
+
     public function parent(): BelongsTo
     {
         return $this->belongsTo(User::class, 'parent_id');
@@ -146,6 +168,8 @@ class Child extends Model
             'balances' => $b,
             'total_points' => $b['pocket'] + $b['vault'] + $b['locked'],
             'modules_done' => $this->progress()->whereNotNull('completed_at')->count(),
+            'subscription' => $this->accessSubscription()?->toUi() ?? $this->subscription?->toUi(),
+            'has_access' => $this->hasAccess(),
         ];
     }
 }

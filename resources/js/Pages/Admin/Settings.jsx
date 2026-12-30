@@ -11,7 +11,6 @@ function PlanForm({ plan }) {
                 <div><label className="label">Tagline</label><input className="input" value={form.data.tagline} onChange={(e) => form.setData('tagline', e.target.value)} /></div>
                 <div><label className="label">Price (RM)</label><input className="input" type="number" step="0.01" value={form.data.price} onChange={(e) => form.setData('price', e.target.value)} /></div>
                 <div><label className="label">Billed every</label><select className="input" value={form.data.interval} onChange={(e) => form.setData('interval', e.target.value)}><option value="month">month</option><option value="year">year</option></select></div>
-                <div><label className="label">Max children</label><input className="input" type="number" value={form.data.max_children} onChange={(e) => form.setData('max_children', e.target.value)} /></div>
                 <div><label className="label">Trial days (free plan)</label><input className="input" type="number" value={form.data.trial_days} onChange={(e) => form.setData('trial_days', e.target.value)} /></div>
                 <div className="sm:col-span-2"><label className="label">Features (one per line)</label><textarea className="input" rows="3" value={form.data.features.join('\n')} onChange={(e) => form.setData('features', e.target.value.split('\n').filter((x) => x.trim()))} /></div>
             </div>
@@ -29,12 +28,27 @@ export default function Settings({ settings, plans, goldPrices }) {
     return (
         <AdminLayout title="Plans & rules">
             <div className="grid gap-6 xl:grid-cols-2">
+                <div className="space-y-6">
+                <section className="card">
+                    <h2 className="mb-1 text-2xl font-extrabold">💳 Billing rules</h2>
+                    <p className="mb-4 text-sm text-slate-500">If a plan isn't paid by its end date, the child keeps learning for the grace period, then access stops until it is paid. Saved cards are retried once a day, up to 3 times.</p>
+                    <form onSubmit={(e) => { e.preventDefault(); rules.put(route('admin.settings.update'), { preserveScroll: true }); }}>
+                        <div className="grid gap-3 sm:grid-cols-2">
+                            {Object.entries(settings).filter(([, v]) => v.group === 'billing').map(([k, v]) => (
+                                <div key={k}><label className="label normal-case tracking-normal">{v.label}</label>
+                                    <input className="input" type="number" min="0" value={rules.data.settings[k]} onChange={(e) => rules.setData('settings', { ...rules.data.settings, [k]: e.target.value })} /></div>
+                            ))}
+                        </div>
+                        {rules.errors['settings.grace_days'] && <p className="mt-2 text-sm font-bold text-rose-500">{rules.errors['settings.grace_days']}</p>}
+                        <button className="btn-primary mt-4" disabled={rules.processing}>Save billing rules</button>
+                    </form>
+                </section>
                 <section className="card">
                     <h2 className="mb-1 text-2xl font-extrabold">🪙 Bonus Points rules</h2>
                     <p className="mb-4 text-sm text-slate-500">Changes apply from now on. Points already earned are not changed.</p>
                     <form onSubmit={(e) => { e.preventDefault(); rules.put(route('admin.settings.update'), { preserveScroll: true }); }}>
                         <div className="grid gap-3 sm:grid-cols-2">
-                            {Object.entries(settings).map(([k, v]) => (
+                            {Object.entries(settings).filter(([, v]) => v.group !== 'billing').map(([k, v]) => (
                                 <div key={k}><label className="label normal-case tracking-normal">{v.label}</label>
                                     <input className="input" type="number" value={rules.data.settings[k]} onChange={(e) => rules.setData('settings', { ...rules.data.settings, [k]: e.target.value })} /></div>
                             ))}
@@ -42,6 +56,7 @@ export default function Settings({ settings, plans, goldPrices }) {
                         <button className="btn-primary mt-4" disabled={rules.processing}>Save rules</button>
                     </form>
                 </section>
+                </div>
                 <div className="space-y-6">
                     <section className="card">
                         <h2 className="mb-3 text-2xl font-extrabold">🥇 Gold price</h2>
@@ -53,7 +68,8 @@ export default function Settings({ settings, plans, goldPrices }) {
                         <ul className="mt-3 text-sm">{goldPrices.map((g) => <li key={g.id} className="flex justify-between border-t py-1"><span>{date(g.price_date)}</span><b>RM{Number(g.rm_per_gram).toFixed(2)}/g</b></li>)}</ul>
                     </section>
                     <section className="card">
-                        <h2 className="mb-3 text-2xl font-extrabold">⭐ Subscription plans</h2>
+                        <h2 className="mb-1 text-2xl font-extrabold">⭐ Subscription plans</h2>
+                        <p className="mb-3 text-sm text-slate-500">Prices are per child. A new price applies to new payments and the next renewal. A plan priced RM0 is a free trial (one per child).</p>
                         <div className="space-y-4">{plans.map((p) => <PlanForm key={p.id} plan={p} />)}</div>
                     </section>
                 </div>

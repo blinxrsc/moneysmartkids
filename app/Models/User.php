@@ -126,12 +126,23 @@ class User extends Authenticatable
         return $this->hasMany(Subscription::class);
     }
 
+    /** The older family-wide subscription (before plans were per child), if any. */
     public function subscription(): HasOne
     {
-        return $this->hasOne(Subscription::class)->latestOfMany();
+        return $this->hasOne(Subscription::class)->whereNull('child_id')->latestOfMany();
     }
 
-    /** The subscription that currently grants access (trial or paid), or null. */
+    public function paymentMethods(): HasMany
+    {
+        return $this->hasMany(PaymentMethod::class);
+    }
+
+    public function payments(): HasMany
+    {
+        return $this->hasMany(Payment::class);
+    }
+
+    /** The family-wide subscription that still grants access, or null. Per-child plans: see Child::hasAccess(). */
     public function activeSubscription(): ?Subscription
     {
         $sub = $this->subscription;

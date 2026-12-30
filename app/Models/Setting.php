@@ -34,6 +34,9 @@ class Setting extends Model
         'min_gold' => ['value' => 2000, 'label' => 'Minimum points for gold'],
         'min_voucher' => ['value' => 500, 'label' => 'Minimum points for vouchers'],
         'min_donate' => ['value' => 300, 'label' => 'Minimum points to donate'],
+        // Subscriptions (URS FR-008)
+        'grace_days' => ['value' => 7, 'label' => 'Grace period after a plan ends unpaid (days)', 'group' => 'billing'],
+        'renewal_reminder_days' => ['value' => 7, 'label' => 'Remind parents this many days before a plan ends', 'group' => 'billing'],
     ];
 
     public static function get(string $key): int
@@ -53,7 +56,7 @@ class Setting extends Model
     {
         $out = [];
         foreach (self::DEFAULTS as $k => $meta) {
-            $out[$k] = ['value' => self::get($k), 'label' => $meta['label']];
+            $out[$k] = ['value' => self::get($k), 'label' => $meta['label'], 'group' => $meta['group'] ?? 'rewards'];
         }
 
         return $out;

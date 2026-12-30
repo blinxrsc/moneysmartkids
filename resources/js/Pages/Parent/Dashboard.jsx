@@ -7,6 +7,15 @@ import ChildProfileFields from '../../Components/ChildProfileFields';
 
 const freeAvatars = ['🐷', '🐱', '🐶'];
 
+const PLAN_TONE = { active: 'bg-emerald-100 text-emerald-700', trialing: 'bg-sky-100 text-sky-700', cancelled: 'bg-amber-100 text-amber-800', grace: 'bg-rose-100 text-rose-700', expired: 'bg-slate-100 text-slate-600' };
+
+export function PlanChip({ sub, hasAccess }) {
+    if (!sub) return <span className="chip bg-slate-100 text-slate-600">No plan yet</span>;
+    const until = sub.status === 'grace' ? sub.grace_ends_at : sub.ends_at;
+    const verb = { active: sub.renews_at ? 'renews' : 'until', trialing: 'trial ends', cancelled: 'until', grace: 'learning until', expired: 'ended' }[sub.status];
+    return <span className={`chip ${PLAN_TONE[sub.status] ?? PLAN_TONE.expired}`} title={sub.status_label}>{sub.family ? 'Family plan' : sub.plan} · {verb} {date(until)}</span>;
+}
+
 function AddChild({ open, onClose, centres, defaultCentre }) {
     const form = useForm({ name: '', dob: '', gender: '', avatar: '🐷', centre_id: defaultCentre ?? (centres.length === 1 ? centres[0].id : ''), consent: false });
     return (
@@ -62,11 +71,12 @@ function Approve({ r, onClose }) {
     );
 }
 
-export default function Dashboard({ subscription, children, missions, chores, redemptions, activity, centres = [], defaultCentre = null }) {
+export default function Dashboard({ familyPlan, children, missions, chores, redemptions, activity, centres = [], defaultCentre = null }) {
     const [adding, setAdding] = useState(false);
     const [approving, setApproving] = useState(null);
     const totalPoints = children.reduce((s, c) => s + c.total_points, 0);
-    const active = subscription && ['trialing', 'active', 'cancelled'].includes(subscription.status);
+    const covered = children.filter((c) => c.has_access).length;
+    const attention = children.filter((c) => !c.has_access || c.subscription?.status === 'grace');
     const todo = missions.length + chores.length + redemptions.filter((r) => r.status === 'awaiting_parent').length;
 
     return (
@@ -78,15 +88,18 @@ export default function Dashboard({ subscription, children, missions, chores, re
                 <Pop className="card lg:col-span-2">
                     <div className="flex flex-wrap items-center justify-between gap-4">
                         <div>
-                            <div className="label">Subscription</div>
-                            {subscription ? (
-                                <>
-                                    <div className="font-display text-2xl font-extrabold">{subscription.plan} <span className={`chip ml-1 ${active ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}`}>{subscription.status}</span></div>
-                                    <div className="text-slate-600">{subscription.status === 'trialing' ? 'Trial ends' : active ? (subscription.status === 'cancelled' ? 'Access until' : 'Renews') : 'Ended'} {date(subscription.ends_at)}</div>
-                                </>
-                            ) : <div className="font-display text-2xl font-extrabold">No plan yet</div>}
+                            <div className="label">Learning plans</div>
+                            <div className="font-display text-2xl font-extrabold">
+                                {children.length === 0 ? 'Add a child to begin' : `${covered} of ${children.length} ${children.length === 1 ? 'child' : 'children'} learning`}
+                            </div>
+                            {attention.length > 0 ? (
+                                <div className="mt-1 font-semibold text-rose-600">
+                                    {attention.map((c) => c.subscription?.status === 'grace' ? `${c.name}: payment overdue` : `${c.name}: no active plan`).join(' · ')}
+                                </div>
+                            ) : children.length > 0 && <div className="text-slate-600">Plans are per child: RM120 a month or RM1,200 a year.</div>}
+                            {familyPlan && <div className="mt-1 text-sm text-slate-500">Your earlier {familyPlan.plan} family plan covers everyone until {date(familyPlan.ends_at)}.</div>}
                         </div>
-                        <Link href={route('parent.billing')} className={active ? 'btn-ghost btn-sm' : 'btn-primary btn-sm'}>{active ? 'Change plan' : 'Choose a plan'}</Link>
+                        <Link href={route('parent.billing')} className={attention.length ? 'btn-primary btn-sm' : 'btn-ghost btn-sm'}>{attention.length ? 'Choose plans' : 'Plan & billing'}</Link>
                     </div>
                 </Pop>
                 <Pop delay={0.05} className="rounded-3xl bg-gradient-to-br from-amber-300 to-pink-300 p-6 shadow-soft">
@@ -120,6 +133,7 @@ export default function Dashboard({ subscription, children, missions, chores, re
                                     </div>
                                 </div>
                                 <div className="mt-3 flex flex-wrap gap-2">
+                                    <PlanChip sub={c.subscription} hasAccess={c.has_access} />
                                     <span className="chip bg-sky-100 text-sky-700">🔑 {c.access_code}</span>
                                     {c.streak_days > 0 && <span className="chip bg-orange-100 text-orange-700">🔥 {c.streak_days} day streak</span>}
                                     <span className="chip bg-emerald-100 text-emerald-700">📚 {c.modules_done}/9</span>
@@ -133,7 +147,9 @@ export default function Dashboard({ subscription, children, missions, chores, re
                                     ))}
                                 </div>
                                 <div className="mt-4 flex gap-2">
-                                    <button onClick={() => router.post(route('parent.children.play', c.id))} className="btn-coin btn-sm flex-1">▶ Play</button>
+                                    {c.has_access
+                                        ? <button onClick={() => router.post(route('parent.children.play', c.id))} className="btn-coin btn-sm flex-1">▶ Play</button>
+                                        : <Link href={route('parent.billing')} className="btn-primary btn-sm flex-1 text-center">Choose a plan</Link>}
                                     <Link href={route('parent.children.show', c.id)} className="btn-ghost btn-sm flex-1">Details</Link>
                                 </div>
                             </Pop>

@@ -48,8 +48,8 @@ class AuthController extends Controller
         if (! $child) {
             return back()->withErrors(['code' => 'Hmm, that code doesn\'t work. Check with your parent!']);
         }
-        if (! $child->parent->activeSubscription()) {
-            return back()->withErrors(['code' => 'Your family\'s subscription has ended. Ask your parent to renew it!']);
+        if (! $child->hasAccess()) {
+            return back()->withErrors(['code' => 'Your learning plan isn\'t active right now. Ask your parent to check it!']);
         }
         $request->session()->regenerate();
         $request->session()->put('child_id', $child->id);
