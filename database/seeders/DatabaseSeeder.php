@@ -45,5 +45,20 @@ class DatabaseSeeder extends Seeder
             $payment = app(\App\Services\SubscriptionService::class)->createPayment($parent, collect([[$aina, $monthly]]), false, 'card');
             app(\App\Services\PaymentService::class)->complete($payment, 'SIM-DEMO', 'card', \App\Services\Payments\SimulatedGateway::cardFor('4242'));
         }
+
+        // URS FR-019: a demo trainer and the Week 3 live class of month 2 for the demo cohort.
+        $trainer = User::updateOrCreate(['email' => 'trainer@moneysmartkids.test'], ['name' => 'Coach Hafiz', 'password' => 'password', 'role' => User::TRAINER, 'is_active' => true]);
+        $cohort = \App\Models\Cohort::where('age_group', 'smart')->orderBy('id')->first();
+        $month2 = \App\Models\LearningModule::where('tier', 'smart')->where('sequence', 2)->first();
+        if ($cohort && $month2 && ! \App\Models\LiveSession::exists()) {
+            $start = \Illuminate\Support\Carbon::parse($cohort->journeyStart()->toDateString().' 16:00', 'Asia/Kuala_Lumpur')->addMonthNoOverflow()->addDays(14);
+            $session = \App\Models\LiveSession::create([
+                'title' => "Month 2: {$month2->title} (Interact & Learn)", 'learning_module_id' => $month2->id, 'age_group' => 'smart',
+                'starts_at' => $start->utc(), 'duration_minutes' => 60, 'capacity' => 25, 'trainer_id' => $trainer->id,
+                'meeting_url' => 'https://meet.google.com/abc-defg-hij', 'provider' => 'google_meet', 'notes' => 'Have a pencil and your Three Jars worksheet ready.',
+            ]);
+            $session->centres()->sync([$cohort->centre_id]);
+            app(\App\Services\LiveSessionService::class)->syncRoster($session);
+        }
     }
 }

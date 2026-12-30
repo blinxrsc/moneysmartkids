@@ -3,9 +3,10 @@ import StaffLayout from '../../Layouts/StaffLayout';
 import { CohortStatus, day } from '../../Components/staff';
 import { router } from '@inertiajs/react';
 import { ReviewButtons, ReviewCard } from '../../Components/HomeActionCard';
+import { classTime, JoinButton } from '../../Components/LiveClassCard';
 import { Empty, Mubin } from '../../Components/ui';
 
-export default function Dashboard({ centre, cohorts, modules, weeks, reviews = [] }) {
+export default function Dashboard({ centre, cohorts, modules, weeks, reviews = [], liveClasses = [] }) {
     return (
         <StaffLayout title="My classes">
             <div className="mb-6 flex items-center gap-4 rounded-3xl bg-gradient-to-r from-sky-400 to-emerald-400 p-5 text-white shadow-soft">
@@ -16,6 +17,23 @@ export default function Dashboard({ centre, cohorts, modules, weeks, reviews = [
                 </div>
             </div>
             <div className="grid gap-6 lg:grid-cols-2">
+                {liveClasses.length > 0 && (
+                    <section className="card lg:col-span-2">
+                        <h2 className="mb-3 text-xl font-extrabold">💬 Live classes</h2>
+                        <ul className="space-y-2">{liveClasses.map((lc) => (
+                            <li key={lc.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-violet-50 p-3">
+                                <div>
+                                    <div className="font-bold">{lc.module?.emoji} {lc.title} {lc.is_trainer && <span className="chip ml-1 bg-violet-200 text-violet-800">You're the trainer</span>}</div>
+                                    <div className="text-sm text-slate-600">{classTime(lc.starts_at)} · {lc.duration_minutes} min · {lc.invited}/{lc.capacity} booked{lc.mine ? ` · ${lc.mine} from your cohorts` : ''}{lc.trainer && !lc.is_trainer ? ` · trainer ${lc.trainer.name}` : ''}</div>
+                                </div>
+                                <div className="flex items-center gap-3">
+                                    <JoinButton s={lc} />
+                                    {lc.is_trainer && <Link href={route('live-classes.show', lc.id)} className="btn-ghost btn-sm">Register</Link>}
+                                </div>
+                            </li>
+                        ))}</ul>
+                    </section>
+                )}
                 {reviews.length > 0 && (
                     <section className="card lg:col-span-2">
                         <h2 className="mb-1 text-xl font-extrabold">🏠 Home actions to review ({reviews.length})</h2>

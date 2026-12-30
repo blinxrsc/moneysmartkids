@@ -8,6 +8,7 @@ use App\Http\Controllers\Admin\PaymentReportController;
 use App\Http\Controllers\Parent\BillingController;
 use App\Http\Controllers\Manage\JourneyController;
 use App\Http\Controllers\HomeActionController;
+use App\Http\Controllers\LiveSessionController;
 use App\Http\Controllers\Admin\LicencePackageController;
 use App\Http\Controllers\Centre\DashboardController as CentreDashboardController;
 use App\Http\Controllers\Manage\CohortController;
@@ -181,6 +182,21 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin/modules')->name('admin.
     Route::put('/{module}/archive', [ModuleBuilderController::class, 'archive'])->name('.archive');
     Route::post('/content-team', [ModuleBuilderController::class, 'addContentManager'])->name('.team');
 });
+
+// URS FR-019 / FR-021: live classes. HQ schedules; the trainer (and HQ) runs the register.
+Route::middleware(['auth', 'role:admin'])->prefix('live-classes')->name('live-classes.')->group(function () {
+    Route::get('/', [LiveSessionController::class, 'index'])->name('index');
+    Route::post('/', [LiveSessionController::class, 'store'])->name('store');
+    Route::put('/{session}', [LiveSessionController::class, 'update'])->name('update');
+    Route::post('/{session}/cancel', [LiveSessionController::class, 'cancel'])->name('cancel');
+    Route::post('/trainers', [LiveSessionController::class, 'addTrainer'])->name('trainers');
+});
+Route::middleware(['auth', 'role:admin,trainer,teacher'])->prefix('live-classes')->name('live-classes.')->group(function () {
+    Route::get('/{session}', [LiveSessionController::class, 'show'])->name('show');
+    Route::post('/{session}/attendance', [LiveSessionController::class, 'mark'])->name('mark');
+    Route::post('/{session}/close', [LiveSessionController::class, 'close'])->name('close');
+});
+Route::middleware(['auth'])->get('/live-classes/{session}/calendar.ics', [LiveSessionController::class, 'ics'])->name('live-classes.ics');
 
 // URS FR-016: teacher review of home actions, and the private evidence photo.
 Route::middleware(['auth', 'role:admin,teacher,trainer'])->prefix('home-actions')->name('home-actions.')->group(function () {

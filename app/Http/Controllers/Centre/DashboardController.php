@@ -17,7 +17,12 @@ class DashboardController extends Controller
         $centres = $request->user()->ownedCentres()->with(['package', 'owner'])->orderBy('name')->get();
         $centre = $centres->firstWhere('id', $request->integer('centre')) ?? $centres->first();
 
+        $live = $centre ? \App\Models\LiveSession::whereHas('centres', fn ($q) => $q->where('centres.id', $centre->id))->where('status', 'scheduled')->where('starts_at', '>=', now())
+            ->with(['module:id,title,emoji,sequence', 'trainer:id,name'])->orderBy('starts_at')->limit(6)->get()
+            ->map(fn ($s) => [...$s->toUi(false), 'students' => $s->attendees()->whereHas('cohort', fn ($c) => $c->where('centre_id', $centre->id))->whereIn('status', ['invited'])->count()]) : [];
+
         return Inertia::render('Centre/Dashboard', [
+            'liveClasses' => $live,
             'centres' => $centres->map->only(['id', 'code', 'name']),
             'centre' => $centre ? [
                 ...$centre->summary(),

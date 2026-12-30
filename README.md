@@ -184,6 +184,20 @@ Built against the URS (FR-015, FR-016).
 
 **Deploying this update:** pull, `composer install`, `npm install && npm run build`, `php artisan migrate` (turns each module's mission into a home action and carries over missions already sent or confirmed), then `php artisan optimize:clear && php artisan config:cache && php artisan route:cache`. Make sure `storage/app/private` is writable by the web user.
 
+## MSK LMS 2027 — Module 8: Live Classes
+
+Built against the URS (FR-019, FR-021; FR-020's waitlist and clash check in basic form).
+
+- **Session creation (FR-019):** HQ → **Live classes** → *Schedule a class*: title, age group, module (optional), date and time (Malaysia time), length, capacity, trainer, meeting link, the licensee centres taking part, and a note for parents. Edit or cancel later; cancelling emails the parents with your reason.
+- **Who is invited:** children in planned or active cohorts of that age group at the chosen centres. With a module set, only cohorts that are on that module on the day (so rolling intakes each get the right class). Places beyond the capacity go on a **waitlist** (first come, first served) and move up if places open. The list updates hourly and whenever HQ or the trainer opens it, until the class starts.
+- **Clashes:** a trainer can't be booked for two classes that overlap.
+- **Google Meet (FR-021):** for the MVP, HQ creates the meeting in Google Calendar and pastes the link (Zoom and Teams links work too; the provider is detected from the link). The link is shown only to booked children's parents, the children, the trainer and HQ. Creating Meet links automatically needs a Google Workspace connection, a later add-on.
+- **Joining:** parents see upcoming classes on Family HQ with **Add to calendar** (.ics file) and, from 15 minutes before the start, a **Join** button; children see a banner on their adventure map and the class in the module's Week 3; teachers see their cohorts' classes; licensees see their centre's classes.
+- **Attendance:** trainers (role `trainer`, added by HQ on the Live classes page; centre teachers can also be trainers) see their classes on their dashboard and mark each child **Present, Late, Absent or Excused** from 15 minutes before the start. **Close register** after the class records anyone not marked as absent.
+- **Reminders:** `msk:live-class-reminders` runs hourly: it refreshes the class lists for the next two weeks and emails parents once in the 24 hours before each class.
+
+**Deploying this update:** pull, `composer install`, `npm install && npm run build`, `php artisan migrate`, then `php artisan optimize:clear && php artisan config:cache && php artisan route:cache`. The scheduler (cron) must be running for reminders.
+
 ## How the flow works
 
 1. **Parent** registers → starts the 14-day free trial or picks a paid plan → pays (FPX) → adds children (each gets an access code).

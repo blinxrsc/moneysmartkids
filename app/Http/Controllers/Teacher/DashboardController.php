@@ -26,6 +26,13 @@ class DashboardController extends Controller
                     'home_actions' => ($byChild[$s->id] ?? collect())->countBy('status')->all(), 'overdue' => ($byChild[$s->id] ?? collect())->filter->isOverdue()->count()]),
             ]),
             'weeks' => \App\Models\LearningModule::WEEKS,
+            // Live classes this person trains, and those their cohorts' students are invited to.
+            'liveClasses' => \App\Models\LiveSession::with(['module:id,title,emoji,sequence', 'centres:id,code', 'trainer:id,name'])
+                ->where(fn ($q) => $q->where('trainer_id', $user->id)->orWhereHas('attendees', fn ($a) => $a->whereIn('cohort_id', $user->cohorts->pluck('id'))))
+                ->where('status', '!=', 'cancelled')->where('starts_at', '>=', now()->subHours(6))->orderBy('starts_at')->limit(10)->get()
+                ->map(fn ($s) => [...$s->toUi(true), 'is_trainer' => $s->trainer_id === $user->id,
+                    'invited' => $s->attendees()->whereIn('status', ['invited', 'present', 'late', 'absent', 'excused'])->count(),
+                    'mine' => $s->attendees()->whereIn('cohort_id', $user->cohorts->pluck('id'))->count()]),
             'reviews' => $assignments->where('status', 'parent_verified')->filter(fn ($a) => ($a->action['verification'] ?? '') === 'parent_teacher')->values()->map->toUi(true),
             'modules' => $user->teachingModules->sortBy('number')->values()->map->only(['id', 'number', 'title', 'emoji', 'summary']),
         ]);

@@ -1,9 +1,10 @@
 import { Link, router } from '@inertiajs/react';
 import StaffLayout from '../../Layouts/StaffLayout';
+import { classTime } from '../../Components/LiveClassCard';
 import { CentreStatus, CohortStatus, Detail, day, FeeStatus, money, RoyaltyBar } from '../../Components/staff';
 import { Empty, Mubin } from '../../Components/ui';
 
-export default function Dashboard({ centres, centre, fees, cohorts }) {
+export default function Dashboard({ liveClasses = [], centres, centre, fees, cohorts }) {
     if (!centre) {
         return (
             <StaffLayout title="My centre">
@@ -78,6 +79,14 @@ export default function Dashboard({ centres, centre, fees, cohorts }) {
                     {cohorts.length === 0 ? <Empty emoji="🗓️">No cohorts yet.</Empty> : (
                         <ul className="divide-y">{cohorts.map((c) => (
                             <li key={c.id} className="flex items-center justify-between py-2"><span className="font-semibold">{c.name}</span><span className="flex items-center gap-2 text-sm text-slate-500">{c.students_count}{c.capacity ? `/${c.capacity}` : ''} students · {c.teachers_count} teachers <CohortStatus status={c.status} /></span></li>
+                        ))}</ul>
+                    )}
+                </section>
+                <section className="card">
+                    <h2 className="mb-3 text-xl font-extrabold">💬 Upcoming live classes</h2>
+                    {liveClasses.length === 0 ? <p className="text-sm text-slate-500">None scheduled for your centre yet. HQ schedules them.</p> : (
+                        <ul className="space-y-2 text-sm">{liveClasses.map((lc) => (
+                            <li key={lc.id} className="rounded-xl bg-violet-50 p-3"><b>{lc.module?.emoji} {lc.title}</b><div className="text-slate-600">{classTime(lc.starts_at)} · {lc.students} of your students{lc.trainer ? ` · ${lc.trainer.name}` : ''}</div></li>
                         ))}</ul>
                     )}
                 </section>

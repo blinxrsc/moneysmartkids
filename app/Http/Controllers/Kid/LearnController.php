@@ -56,6 +56,7 @@ class LearnController extends Controller
         $homeActions = app(\App\Services\HomeActionService::class)->sync($child)->where('status', '!=', 'completed')->values();
 
         return Inertia::render('Kid/Home', [
+            'liveClasses' => app(\App\Services\LiveSessionService::class)->forChildren(collect([$child->id]))->take(2)->values(),
             'homeActions' => $homeActions->map(fn ($a) => [...$a->toUi(), 'slug' => $a->module?->slug]),
             'tiers' => LearningModule::TIERS,
             'myTier' => $child->cohort?->age_group ?? $child->tierKey(),
@@ -97,6 +98,7 @@ class LearnController extends Controller
                 'game_key' => $open(LearningModule::GAME_WEEK) ? $module->game_key : null,
             ],
             'homeActions' => app(\App\Services\HomeActionService::class)->sync($child)->where('learning_module_id', $module->id)->values()->map->toUi(),
+            'liveClasses' => app(\App\Services\LiveSessionService::class)->forChildren(collect([$child->id]), $module->id),
             'weeks' => array_values($entry['weeks']),
             'sequence' => $entry['sequence'] ?? null,
             'currentWeek' => $entry['current_week'],
